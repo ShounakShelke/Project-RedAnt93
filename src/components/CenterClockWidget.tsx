@@ -73,7 +73,11 @@ export const CenterClockWidget: React.FC<CenterClockWidgetProps> = ({
             type="button"
             onClick={onOpenPureFullscreen}
             className="chip-btn px-2.5 py-1 text-[11px]"
-            title="Pure Precision Digital Fullscreen"
+            title={
+              pomodoro.running
+                ? 'Fullscreen Pomodoro Timer'
+                : 'Pure Precision Digital Fullscreen'
+            }
           >
             <Maximize2 className="h-3 w-3" />
             <span>Full</span>

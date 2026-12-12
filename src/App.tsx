@@ -536,10 +536,19 @@ export function App() {
         </div>
       </main>
 
-      {/* Pure Fullscreen Clock Only */}
+      {/* Pure Fullscreen Clock or Active Pomodoro */}
       <AnimatePresence>
         {pureClockFSOpen && (
-          <PureClockFullscreen now={now} dailyPct={dailyPct} onExit={closePureClockFS} />
+          <PureClockFullscreen
+            now={now}
+            dailyPct={dailyPct}
+            pomodoro={pomodoro}
+            onTogglePomo={() => setPomodoro((p) => ({ ...p, running: !p.running }))}
+            onResetPomo={() =>
+              setPomodoro((p) => ({ ...p, running: false, secondsLeft: p.totalSeconds }))
+            }
+            onExit={closePureClockFS}
+          />
         )}
       </AnimatePresence>
 

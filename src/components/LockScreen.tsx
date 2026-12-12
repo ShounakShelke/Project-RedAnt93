@@ -1,8 +1,101 @@
-import React from 'react';
-import { motion } from 'framer-motion';
-import { Timer } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { motion, type MotionStyle } from 'framer-motion';
+import { Pause, Play, RotateCcw, StickyNote, Timer, X } from 'lucide-react';
 import { RedAntLogo } from './RedAntLogo';
 import type { PomodoroState } from './CenterClockWidget';
+
+const FULLSCREEN_NOTE_KEY = 'redant93_fullscreen_note';
+
+const GRID_BG_STYLE: MotionStyle = {
+  backgroundImage:
+    'linear-gradient(to right, var(--grid) 1px, transparent 1px), linear-gradient(to bottom, var(--grid) 1px, transparent 1px)',
+  backgroundSize: '36px 36px',
+};
+
+function formatClockParts(now: Date) {
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const ss = String(now.getSeconds()).padStart(2, '0');
+  const dateStr = now
+    .toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
+    .toUpperCase();
+  return { hh, mm, ss, dateStr };
+}
+
+function formatPomoParts(pomodoro: PomodoroState) {
+  const pomoMin = String(Math.floor(pomodoro.secondsLeft / 60)).padStart(2, '0');
+  const pomoSec = String(pomodoro.secondsLeft % 60).padStart(2, '0');
+  return { pomoMin, pomoSec };
+}
+
+interface BigTimerOrClockDisplayProps {
+  now: Date;
+  dailyPct: number;
+  pomodoro: PomodoroState;
+  showPomodoro: boolean;
+}
+
+const BigTimerOrClockDisplay: React.FC<BigTimerOrClockDisplayProps> = ({
+  now,
+  dailyPct,
+  pomodoro,
+  showPomodoro,
+}) => {
+  const { hh, mm, ss, dateStr } = formatClockParts(now);
+  const { pomoMin, pomoSec } = formatPomoParts(pomodoro);
+
+  if (showPomodoro) {
+    const timerSizeClass =
+      pomoMin.length >= 3
+        ? 'text-[clamp(64px,17vw,220px)]'
+        : 'text-[clamp(80px,22vw,280px)]';
+
+    return (
+      <>
+        <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[var(--border-outer)] bg-[var(--surface-sub)] px-3.5 py-1 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--accent)]">
+          <Timer className={`h-3.5 w-3.5 ${pomodoro.running ? 'animate-pulse' : ''}`} />
+          <span>{pomodoro.label}</span>
+          <span className="opacity-45">·</span>
+          <span>
+            {pomodoro.secondsLeft === 0
+              ? 'DONE'
+              : pomodoro.running
+                ? 'RUNNING'
+                : 'PAUSED'}
+          </span>
+        </div>
+
+        <div
+          className={`flex items-baseline justify-center font-mono ${timerSizeClass} font-bold leading-[0.9] tracking-[-0.04em] tabular-nums text-[var(--ink)]`}
+        >
+          <span>{pomoMin}</span>
+          <span className="text-[#EF4444]">:</span>
+          <span>{pomoSec}</span>
+        </div>
+
+        <div className="mt-5 font-mono text-xs uppercase tracking-[0.18em] text-[var(--ink-2)] sm:text-base">
+          {hh}:{mm}:{ss} · {dateStr} · {dailyPct}% DAILY TARGET
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="flex items-baseline justify-center font-mono text-[clamp(84px,23vw,290px)] font-bold leading-[0.9] tracking-[-0.04em] tabular-nums text-[var(--ink)]">
+        <span>
+          {hh}:{mm}
+        </span>
+        <span className="ml-2 text-[clamp(26px,6vw,78px)] font-semibold text-[#EF4444] sm:ml-4">
+          {ss}
+        </span>
+      </div>
+      <div className="mt-6 font-mono text-xs uppercase tracking-[0.18em] text-[var(--ink-2)] sm:text-base">
+        {dateStr} · {dailyPct}% DAILY TARGET
+      </div>
+    </>
+  );
+};
 
 interface LockScreenProps {
   now: Date;
@@ -17,28 +110,18 @@ export const LockScreen: React.FC<LockScreenProps> = ({
   pomodoro,
   onExit,
 }) => {
-  const hh = String(now.getHours()).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
-  const ss = String(now.getSeconds()).padStart(2, '0');
-
-  const dateStr = now
-    .toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
-    .toUpperCase();
-
-  const pomoMin = String(Math.floor(pomodoro.secondsLeft / 60)).padStart(2, '0');
-  const pomoSec = String(pomodoro.secondsLeft % 60).padStart(2, '0');
-
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.28 }}
-      className="fixed inset-0 z-[100] flex select-none flex-col items-center justify-between overflow-hidden bg-[var(--bg)] px-4 pb-7 pt-8 text-[var(--ink)] sm:px-8"
+      style={GRID_BG_STYLE}
+      className="fixed inset-0 z-[100] flex select-none flex-col items-center justify-between overflow-x-hidden overflow-y-auto bg-[var(--bg)] px-4 pb-6 pt-6 text-[var(--ink)] sm:px-8 sm:pb-7 sm:pt-7"
     >
-      {/* Subtle ambient glow without any grid lines */}
+      {/* Subtle ambient glow matching main canvas */}
       <div
-        className="pointer-events-none absolute left-1/2 top-1/2 -z-10 h-[480px] w-[760px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-20 blur-[140px]"
+        className="pointer-events-none fixed left-1/2 top-1/2 -z-10 h-[480px] w-[760px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-20 blur-[140px]"
         style={{ background: 'var(--accent-glow)' }}
       />
 
@@ -50,13 +133,13 @@ export const LockScreen: React.FC<LockScreenProps> = ({
         whileTap={{ scale: 0.97 }}
         transition={{ type: 'spring', stiffness: 380, damping: 24 }}
         title="Click Project RedAnt93 logo or press Esc to exit"
-        className="group flex cursor-pointer flex-col items-center focus:outline-none"
+        className="group flex shrink-0 cursor-pointer flex-col items-center focus:outline-none"
       >
         <div className="mb-1.5 flex items-center justify-center">
           <RedAntLogo size={34} />
         </div>
         <div
-          className="font-display text-[26px] font-extrabold italic tracking-[-0.03em] text-[#EF4444] sm:text-[30px]"
+          className="font-display text-[24px] font-extrabold italic tracking-[-0.03em] text-[#EF4444] sm:text-[30px]"
           style={{ textShadow: '0 4px 24px rgba(239, 68, 68, 0.28)' }}
         >
           Project RedAnt93
@@ -69,35 +152,18 @@ export const LockScreen: React.FC<LockScreenProps> = ({
         </div>
       </motion.button>
 
-      {/* CENTER: Simple, Clean, Bigger Dashboard-Style Clock without Border or Grid */}
-      <div className="relative flex w-full max-w-[96vw] flex-col items-center justify-center text-center">
-        <div className="flex items-baseline justify-center font-mono text-[clamp(92px,24vw,310px)] font-bold leading-[0.9] tracking-[-0.04em] tabular-nums text-[var(--ink)]">
-          <span>
-            {hh}:{mm}
-          </span>
-          <span className="ml-2 text-[clamp(28px,6vw,82px)] font-semibold text-[#EF4444] sm:ml-4">
-            {ss}
-          </span>
-        </div>
-
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-3 font-mono text-xs uppercase tracking-[0.14em] text-[var(--ink-2)] sm:text-sm">
-          <span>
-            {dateStr} · {dailyPct}% DAILY TARGET
-          </span>
-          {pomodoro.running && (
-            <>
-              <span className="opacity-40">·</span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-3 py-0.5 text-[var(--accent)] backdrop-blur-md">
-                <Timer className="h-3.5 w-3.5" />
-                {pomodoro.label} {pomoMin}:{pomoSec}
-              </span>
-            </>
-          )}
-        </div>
+      {/* CENTER: Same Liquid Glass + Big Font Format as Fullscreen Clock/Timer */}
+      <div className="glass my-4 w-full max-w-[94vw] px-5 py-8 text-center sm:px-14 sm:py-12">
+        <BigTimerOrClockDisplay
+          now={now}
+          dailyPct={dailyPct}
+          pomodoro={pomodoro}
+          showPomodoro={pomodoro.running}
+        />
       </div>
 
-      {/* BOTTOM: Signature + subtle MacBook unlock whisper */}
-      <div className="flex flex-col items-center gap-1.5 text-center">
+      {/* BOTTOM: Signature + subtle unlock whisper */}
+      <div className="flex shrink-0 flex-col items-center gap-1.5 text-center">
         <div className="text-[13px] font-medium tracking-wide text-[var(--ink-2)]">
           Made with ❤️ by Shounak Shelke
         </div>
@@ -112,20 +178,37 @@ export const LockScreen: React.FC<LockScreenProps> = ({
 interface PureClockFullscreenProps {
   now: Date;
   dailyPct: number;
+  pomodoro: PomodoroState;
+  onTogglePomo: () => void;
+  onResetPomo: () => void;
   onExit: () => void;
 }
 
 export const PureClockFullscreen: React.FC<PureClockFullscreenProps> = ({
   now,
   dailyPct,
+  pomodoro,
+  onTogglePomo,
+  onResetPomo,
   onExit,
 }) => {
-  const hh = String(now.getHours()).padStart(2, '0');
-  const mm = String(now.getMinutes()).padStart(2, '0');
-  const ss = String(now.getSeconds()).padStart(2, '0');
-  const dateStr = now
-    .toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
-    .toUpperCase();
+  // Show Pomodoro fullscreen if it was ON when entering fullscreen, else keep Clock fullscreen
+  const [showPomodoro] = useState(() => pomodoro.running);
+  const [note, setNote] = useState<string>(() => {
+    try {
+      return localStorage.getItem(FULLSCREEN_NOTE_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(FULLSCREEN_NOTE_KEY, note);
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [note]);
 
   return (
     <motion.div
@@ -133,26 +216,86 @@ export const PureClockFullscreen: React.FC<PureClockFullscreenProps> = ({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       onClick={onExit}
-      title="Click anywhere or press Esc to exit"
-      className="fixed inset-0 z-[105] flex cursor-pointer items-center justify-center bg-[var(--bg)] p-6"
-      style={{
-        backgroundImage:
-          'linear-gradient(to right, var(--grid) 1px, transparent 1px), linear-gradient(to bottom, var(--grid) 1px, transparent 1px)',
-        backgroundSize: '36px 36px',
-      }}
+      title="Click outside note & controls or press Esc to exit"
+      className="fixed inset-0 z-[105] flex cursor-pointer flex-col items-center justify-center overflow-y-auto bg-[var(--bg)] p-4 sm:p-6"
+      style={GRID_BG_STYLE}
     >
-      <div className="glass w-full max-w-[94vw] px-5 py-10 text-center sm:px-14 sm:py-16">
-        <div className="flex items-baseline justify-center font-mono text-[clamp(84px,23vw,290px)] font-bold leading-[0.9] tracking-[-0.04em] tabular-nums text-[var(--ink)]">
-          <span>
-            {hh}:{mm}
-          </span>
-          <span className="ml-2 text-[clamp(26px,6vw,78px)] font-semibold text-[#EF4444] sm:ml-4">
-            {ss}
-          </span>
+      <div
+        className="pointer-events-none fixed left-1/2 top-1/2 -z-10 h-[480px] w-[760px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-20 blur-[140px]"
+        style={{ background: 'var(--accent-glow)' }}
+      />
+
+      <div className="glass w-full max-w-[94vw] px-5 py-8 text-center sm:px-14 sm:py-12">
+        <BigTimerOrClockDisplay
+          now={now}
+          dailyPct={dailyPct}
+          pomodoro={pomodoro}
+          showPomodoro={showPomodoro}
+        />
+
+        {showPomodoro && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="mt-5 flex items-center justify-center gap-2"
+          >
+            <button
+              type="button"
+              onClick={onTogglePomo}
+              className="chip-btn accent px-4 py-1.5 text-xs"
+            >
+              {pomodoro.running ? (
+                <Pause className="h-3.5 w-3.5" />
+              ) : (
+                <Play className="h-3.5 w-3.5" />
+              )}
+              <span>{pomodoro.running ? 'Pause' : 'Resume'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onResetPomo}
+              className="chip-btn px-3 py-1.5 text-xs"
+              title="Reset Pomodoro Timer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Reset</span>
+            </button>
+          </div>
+        )}
+
+        {/* Quick Focus Note */}
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="mx-auto mt-7 w-full max-w-xl cursor-default rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3 text-left"
+        >
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
+              <StickyNote className="h-3 w-3 text-[var(--accent)]" />
+              <span>Focus Note</span>
+            </div>
+            {note.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setNote('')}
+                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] transition-colors hover:bg-[var(--surface)] hover:text-[var(--ink)]"
+                title="Clear note"
+              >
+                <X className="h-3 w-3" />
+                <span>Clear</span>
+              </button>
+            )}
+          </div>
+          <textarea
+            rows={2}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Jot down a quick focus note or current task..."
+            className="w-full resize-none bg-transparent text-sm text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+          />
         </div>
-        <div className="mt-6 font-mono text-xs uppercase tracking-[0.18em] text-[var(--ink-2)] sm:text-base">
-          {dateStr} · {dailyPct}% DAILY TARGET
-        </div>
+      </div>
+
+      <div className="mt-4 font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--ink-3)] opacity-70">
+        Click outside note &amp; controls or press Esc to exit
       </div>
     </motion.div>
   );
