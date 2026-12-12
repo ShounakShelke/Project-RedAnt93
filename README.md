@@ -4,7 +4,7 @@
   <img src="public/redant-icon.svg" width="84" height="84" alt="Project RedAnt93 Logo" />
 </p>
 
-**Project RedAnt93** is a production-ready, installable **Progressive Web App (PWA)** and **24/7 desktop desk display** engineered for intensive **IELTS Academic (Target 7.5–8.0+)** and **Goethe-Zertifikat A2 (Target 75–85/100)** daily planning, active recall revision, timed mock practice, and daily reflection.
+**Project RedAnt93** is a production-ready, installable **Progressive Web App (PWA)** and **24/7 desktop desk display** engineered for intensive All Exams stratergy and Progress tracking with ** daily planning, active recall revision, timed mock practice, and daily reflection.
 
 Designed with an **Apple Liquid Glass** aesthetic (`backdrop-filter: blur(28px) saturate(190%)`, luminous `1px` specular edge refraction), dual **Pure Black (`#000000`)** & **Ultra-Light (`#F6F7F9`)** themes, and a **Supabase** backend with offline-first `localStorage` caching and sync queuing.
 
@@ -138,16 +138,6 @@ Or run the interactive script:
    VITE_SUPABASE_URL=https://your-project-id.supabase.co
    VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
    ```
-
-### 3. GitHub Pages Deployment
-
-1. In your GitHub repository, go to **Settings → Pages** and set **Source** to **GitHub Actions**.
-2. Go to **Settings → Secrets and variables → Actions** and add:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-3. Push to `main` (or run `./deploy.sh` and choose `[2]`). `.github/workflows/deploy.yml` builds `dist/` and deploys automatically.
-
----
 
 ## License
 
