@@ -49,8 +49,8 @@ const BigTimerOrClockDisplay: React.FC<BigTimerOrClockDisplayProps> = ({
   if (showPomodoro) {
     const timerSizeClass =
       pomoMin.length >= 3
-        ? 'text-[clamp(68px,18vw,230px)]'
-        : 'text-[clamp(92px,24vw,310px)]';
+        ? 'text-[clamp(60px,16vw,210px)]'
+        : 'text-[clamp(76px,20vw,250px)]';
 
     return (
       <>
@@ -75,7 +75,7 @@ const BigTimerOrClockDisplay: React.FC<BigTimerOrClockDisplayProps> = ({
           <span>{pomoSec}</span>
         </div>
 
-        <div className="mt-5 font-mono text-xs uppercase tracking-[0.18em] text-[var(--ink-2)] sm:text-base">
+        <div className="mt-5 font-mono text-xs uppercase tracking-[0.18em] text-[var(--ink-2)] sm:text-sm">
           {hh}:{mm}:{ss} · {dateStr} · {dailyPct}% DAILY TARGET
         </div>
       </>
@@ -84,15 +84,15 @@ const BigTimerOrClockDisplay: React.FC<BigTimerOrClockDisplayProps> = ({
 
   return (
     <>
-      <div className="flex items-baseline justify-center font-mono text-[clamp(92px,24vw,310px)] font-bold leading-[0.9] tracking-[-0.04em] tabular-nums text-[var(--ink)]">
+      <div className="flex items-baseline justify-center font-mono text-[clamp(76px,20vw,250px)] font-bold leading-[0.9] tracking-[-0.04em] tabular-nums text-[var(--ink)]">
         <span>
           {hh}:{mm}
         </span>
-        <span className="ml-2 text-[clamp(28px,6vw,82px)] font-semibold text-[#EF4444] sm:ml-4">
+        <span className="ml-2 text-[clamp(24px,5.2vw,68px)] font-semibold text-[#EF4444] sm:ml-4">
           {ss}
         </span>
       </div>
-      <div className="mt-5 font-mono text-xs uppercase tracking-[0.18em] text-[var(--ink-2)] sm:text-base">
+      <div className="mt-5 font-mono text-xs uppercase tracking-[0.18em] text-[var(--ink-2)] sm:text-sm">
         {dateStr} · {dailyPct}% DAILY TARGET
       </div>
     </>
@@ -288,12 +288,12 @@ export const PureClockFullscreen: React.FC<PureClockFullscreenProps> = ({
           </div>
         )}
 
-        {/* Quick Focus Note */}
+        {/* Quick Focus Note (clean, background-free) */}
         <div
           onClick={(e) => e.stopPropagation()}
-          className="mx-auto mt-7 w-full max-w-xl cursor-default rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3 text-left"
+          className="mx-auto mt-6 w-full max-w-lg cursor-default text-center"
         >
-          <div className="mb-1.5 flex items-center justify-between gap-2">
+          <div className="mb-1 flex items-center justify-center gap-2">
             <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--ink-3)]">
               <StickyNote className="h-3 w-3 text-[var(--accent)]" />
               <span>Focus Note</span>
@@ -302,7 +302,7 @@ export const PureClockFullscreen: React.FC<PureClockFullscreenProps> = ({
               <button
                 type="button"
                 onClick={() => setNote('')}
-                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] transition-colors hover:bg-[var(--surface)] hover:text-[var(--ink)]"
+                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] transition-colors hover:text-[var(--ink)]"
                 title="Clear note"
               >
                 <X className="h-3 w-3" />
@@ -315,7 +315,7 @@ export const PureClockFullscreen: React.FC<PureClockFullscreenProps> = ({
             value={note}
             onChange={(e) => setNote(e.target.value)}
             placeholder="Jot down a quick focus note or current task..."
-            className="w-full resize-none bg-transparent text-sm text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
+            className="w-full resize-none bg-transparent text-center text-sm text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
           />
         </div>
       </div>

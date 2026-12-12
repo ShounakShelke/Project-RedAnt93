@@ -185,11 +185,7 @@ interface JournalWidgetProps {
   onChangeField: (patch: Partial<Pick<DailyJournalLog, 'mood' | 'morning_note' | 'night_note'>>) => void;
 }
 
-const MOODS: Array<{ id: MoodType; emoji: string }> = [
-  { id: 'Focused', emoji: '⚡' },
-  { id: 'Locked In', emoji: '🔥' },
-  { id: 'Tired', emoji: '😴' },
-];
+const MOODS: MoodType[] = ['Focused', 'Locked In', 'Tired'];
 
 export const JournalWidget: React.FC<JournalWidgetProps> = ({
   journal,
@@ -245,17 +241,16 @@ export const JournalWidget: React.FC<JournalWidgetProps> = ({
 
       {/* Mood Selector */}
       <div className="mb-2.5 flex flex-wrap gap-1.5">
-        {MOODS.map((m) => {
-          const active = journal.mood === m.id;
+        {MOODS.map((mood) => {
+          const active = journal.mood === mood;
           return (
             <button
-              key={m.id}
+              key={mood}
               type="button"
-              onClick={() => onChangeField({ mood: m.id })}
+              onClick={() => onChangeField({ mood })}
               className={`chip-btn px-2.5 py-1 text-[11px] ${active ? 'accent' : ''}`}
             >
-              <span>{m.emoji}</span>
-              <span>{m.id}</span>
+              <span>{mood}</span>
             </button>
           );
         })}

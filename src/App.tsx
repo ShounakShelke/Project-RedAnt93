@@ -370,7 +370,7 @@ export function App() {
       />
 
       {/* Glowing Red Security Alert Banner & In-App Reminder Banner */}
-      <div className="mx-auto mt-3 max-w-[1320px] space-y-2.5 px-4">
+      <div className="mx-auto mt-2.5 max-w-[1220px] space-y-2.5 px-4">
         <AnimatePresence>
           {securityAlert && (
             <motion.div
@@ -449,15 +449,15 @@ export function App() {
       </div>
 
       {/* Symmetrical 3-Column Bento Dashboard (Phone-First Center Column <= 1024px) */}
-      <main className="mx-auto mb-16 mt-5 max-w-[1320px] px-4">
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1.05fr_1.25fr_1.05fr]">
+      <main className="mx-auto mb-12 mt-4 max-w-[1220px] px-4">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[1.02fr_1.22fr_1.02fr]">
           {/* Left Column */}
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-4">
             {leftWidgets.map((w) => renderWidget(w.id, w.size))}
           </div>
 
           {/* Center Column — Renders FIRST on Mobile (<= 1024px) */}
-          <div className="order-first flex flex-col gap-5 lg:order-none">
+          <div className="order-first flex flex-col gap-4 lg:order-none">
             <ExamCountdowns exams={state.exams} now={now} onSaveExam={store.saveExam} />
 
             <CenterClockWidget
@@ -566,7 +566,7 @@ export function App() {
           </div>
 
           {/* Right Column */}
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-4">
             {rightWidgets.map((w) => renderWidget(w.id, w.size))}
           </div>
         </div>

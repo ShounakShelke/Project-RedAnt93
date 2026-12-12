@@ -44,24 +44,24 @@ export const TopBar: React.FC<TopBarProps> = ({
   onResetModal,
 }) => {
   return (
-    <div className="sticky top-3.5 z-40 mx-auto max-w-[1320px] px-4 pt-3.5">
-      <header className="glass top-pill flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2">
+    <div className="sticky top-0 z-40 mx-auto max-w-[1220px] px-4 pb-1 pt-3">
+      <header className="glass top-pill flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
         {/* Left: Brand */}
         <button
           type="button"
           onClick={onResetModal}
-          className="group flex items-center gap-2.5 text-left focus:outline-none"
+          className="group flex items-center gap-2 text-left focus:outline-none"
         >
           <motion.div
             whileHover={{ scale: 1.08, rotate: -5 }}
             whileTap={{ scale: 0.94 }}
             transition={{ type: 'spring', stiffness: 420, damping: 20 }}
-            className="grid h-9 w-9 place-items-center rounded-full border border-red-500/35 bg-[#0a0a0c] shadow-[0_4px_18px_rgba(225,29,72,0.3)]"
+            className="grid h-8 w-8 place-items-center rounded-full border border-red-500/35 bg-[#0a0a0c] shadow-[0_4px_18px_rgba(225,29,72,0.3)]"
           >
-            <RedAntLogo size={20} />
+            <RedAntLogo size={18} />
           </motion.div>
           <div className="flex items-center gap-2">
-            <span className="font-display text-[15px] font-bold tracking-tight text-[var(--ink)]">
+            <span className="font-display text-[14px] font-bold tracking-tight text-[var(--ink)]">
               Project RedAnt93
             </span>
             {!isOnline && (
