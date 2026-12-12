@@ -9,6 +9,7 @@ export interface ExamItem {
   name: string;
   exam_date: string;
   sort_order: number;
+  updated_at?: string;
 }
 
 export interface TodoItem {
@@ -18,6 +19,7 @@ export interface TodoItem {
   lang: LangMode;
   done: boolean;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface ReminderItem {
@@ -26,6 +28,7 @@ export interface ReminderItem {
   label: string;
   triggered_date: string;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface VocabEntry {
@@ -35,6 +38,7 @@ export interface VocabEntry {
   sentence: string;
   lang: 'en' | 'de';
   created_at: string;
+  updated_at?: string;
 }
 
 export interface FlashcardItem {
@@ -44,10 +48,16 @@ export interface FlashcardItem {
   artikel: string;
   sentence: string;
   lang: 'en' | 'de';
+  code?: string;
+  pos?: string;
+  plural_form?: string;
+  level?: string;
+  is_base?: boolean;
   weak: boolean;
   review_count: number;
   last_reviewed_at?: string;
   created_at: string;
+  updated_at?: string;
 }
 
 export type MoodType = 'Focused' | 'Locked In' | 'Tired';
@@ -66,6 +76,7 @@ export interface DailyJournalLog {
   flashcards_correct: number;
   mocks_completed: number;
   wrapped_up: boolean;
+  updated_at?: string;
 }
 
 export interface WritingDraft {
@@ -110,6 +121,7 @@ export interface AppSettings {
   lastStreakDate: string;
   widgetLayout: WidgetConfig[];
   idleLockMinutes: number; // 0 = disabled
+  updated_at?: string;
 }
 
 export interface SecurityAlertInfo {

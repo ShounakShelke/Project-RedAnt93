@@ -1,7 +1,8 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Flame, LayoutGrid, Lock, Monitor, Moon, Settings2, Sun, WifiOff } from 'lucide-react';
+import { Flame, LayoutGrid, Lock, Monitor, Moon, RefreshCw, Settings2, Sun, WifiOff } from 'lucide-react';
 import { RedAntLogo } from './RedAntLogo';
+import type { RealtimeConnectionStatus } from '../lib/supabase';
 import type { LangMode, Theme } from '../types';
 
 interface TopBarProps {
@@ -11,6 +12,8 @@ interface TopBarProps {
   dailyPct: number;
   editMode: boolean;
   isOnline: boolean;
+  syncing: boolean;
+  realtimeStatus: RealtimeConnectionStatus;
   queuedCount: number;
   onToggleTheme: () => void;
   onChangeMode: (mode: LangMode) => void;
@@ -22,7 +25,7 @@ interface TopBarProps {
 }
 
 const MODES: Array<{ id: LangMode; label: string }> = [
-  { id: 'en-de', label: 'En-De' },
+  { id: 'en-de', label: 'General' },
   { id: 'en', label: 'English' },
   { id: 'de', label: 'Deutsch' },
 ];
@@ -34,6 +37,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   dailyPct,
   editMode,
   isOnline,
+  syncing,
+  realtimeStatus,
   queuedCount,
   onToggleTheme,
   onChangeMode,
@@ -64,7 +69,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             <span className="font-display text-[14px] font-bold tracking-tight text-[var(--ink)]">
               Project RedAnt93
             </span>
-            {!isOnline && (
+            {!isOnline ? (
               <span
                 title={`Offline (${queuedCount} queued)`}
                 className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-400"
@@ -72,7 +77,23 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <WifiOff className="h-3 w-3" />
                 {queuedCount > 0 ? queuedCount : 'Offline'}
               </span>
-            )}
+            ) : syncing ? (
+              <span
+                title="Syncing with Supabase"
+                className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-400"
+              >
+                <RefreshCw className="h-2.5 w-2.5 animate-spin" />
+                Sync
+              </span>
+            ) : realtimeStatus === 'live' ? (
+              <span
+                title="Realtime cloud sync active across devices"
+                className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-400"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+                Live
+              </span>
+            ) : null}
           </div>
         </button>
 

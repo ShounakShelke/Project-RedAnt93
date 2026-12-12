@@ -1,17 +1,32 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
+  BookOpen,
   Check,
   Download,
+  Eye,
   Headphones,
+  Layers,
   Pencil,
   Play,
   Plus,
+  RefreshCw,
   RotateCcw,
+  Sparkles,
   Trash2,
   Upload,
   Volume2,
   X,
 } from 'lucide-react';
+import {
+  buildStudyDeck,
+  type DeckFocus,
+  findDuplicateCard,
+  formatFullWord,
+  judgeAnswer,
+  type JudgeResult,
+  type PracticeDirection,
+} from '../lib/flashcardUtils';
 import type { FlashcardItem, LangMode } from '../types';
 
 interface FlashcardsWorkspaceProps {
@@ -22,209 +37,27 @@ interface FlashcardsWorkspaceProps {
       id?: string;
       weak?: boolean;
     }
-  ) => void;
+  ) => { ok: boolean; duplicate?: FlashcardItem };
   onDelete: (id: string) => void;
   onRecordResult: (id: string, isCorrect: boolean) => void;
   onBulkImport: (
     cards: Array<Omit<FlashcardItem, 'id' | 'created_at' | 'review_count'>>
-  ) => void;
+  ) => { added: number; skipped: number };
   onClose: () => void;
 }
 
 type QuizLangFilter = 'en-de' | 'en' | 'de';
+type DictFilter = 'all' | 'de' | 'en' | 'weak' | 'mastered' | 'custom';
 
-function levenshtein(a: string, b: string): number {
-  const m = a.length;
-  const n = b.length;
-  const dp: number[][] = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
-  for (let i = 0; i <= m; i++) dp[i][0] = i;
-  for (let j = 0; j <= n; j++) dp[0][j] = j;
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      dp[i][j] =
-        a[i - 1] === b[j - 1]
-          ? dp[i - 1][j - 1]
-          : 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
-    }
-  }
-  return dp[m][n];
-}
+const LEVEL_OPTIONS = ['ALL', 'A1', 'A2', 'A2/B1', 'AWL', 'B2', 'C1', 'IELTS', 'Custom'];
 
-function speakText(text: string, lang: 'en' | 'de') {
+function speakText(text: string, lang: 'en' | 'de', rate = 0.94) {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   window.speechSynthesis.cancel();
   const utter = new SpeechSynthesisUtterance(text);
   utter.lang = lang === 'de' ? 'de-DE' : 'en-GB';
-  utter.rate = 0.94;
+  utter.rate = rate;
   window.speechSynthesis.speak(utter);
-}
-
-function buildWeightedDeck(
-  cards: FlashcardItem[],
-  filter: QuizLangFilter,
-  count: 10 | 15 | 20
-): FlashcardItem[] {
-  const pool = cards.filter((c) => filter === 'en-de' || c.lang === filter);
-  if (!pool.length) return [];
-
-  const targetCount = Math.min(count, pool.length);
-  const weakPool = [...pool.filter((c) => c.weak)].sort(() => Math.random() - 0.5);
-  const masteredPool = [...pool.filter((c) => !c.weak)].sort(() => Math.random() - 0.5);
-
-  const weakTarget = Math.round(targetCount * 0.6);
-  const selected: FlashcardItem[] = [];
-
-  selected.push(...weakPool.slice(0, weakTarget));
-  const remAfterWeak = targetCount - selected.length;
-  selected.push(...masteredPool.slice(0, remAfterWeak));
-
-  if (selected.length < targetCount) {
-    const usedIds = new Set(selected.map((s) => s.id));
-    const extras = [...weakPool, ...masteredPool].filter((c) => !usedIds.has(c.id));
-    selected.push(...extras.slice(0, targetCount - selected.length));
-  }
-
-  return selected.sort(() => Math.random() - 0.5);
-}
-
-interface EvalResult {
-  correct: boolean;
-  exact: boolean;
-  caseWarning: boolean;
-  artikelMismatch: boolean;
-  expectedFull: string;
-  message: string;
-}
-
-function evaluateAnswer(card: FlashcardItem, rawInput: string): EvalResult {
-  const expectedFull =
-    card.lang === 'de' && card.artikel && !/^(der|die|das)\s+/i.test(card.answer.trim())
-      ? `${card.artikel} ${card.answer.trim()}`
-      : card.answer.trim();
-  const userTrim = rawInput.trim();
-
-  if (card.lang === 'de') {
-    const expMatch = expectedFull.match(/^(der|die|das)\s+(.+)$/i);
-    const usrMatch = userTrim.match(/^(der|die|das)\s+(.+)$/i);
-
-    if (expMatch) {
-      const expArt = expMatch[1].toLowerCase();
-      const expWord = expMatch[2].trim();
-      if (!usrMatch) {
-        return {
-          correct: false,
-          exact: false,
-          caseWarning: false,
-          artikelMismatch: true,
-          expectedFull,
-          message: `Missing German Artikel (${expArt}). Expected "${expectedFull}".`,
-        };
-      }
-      const usrArt = usrMatch[1].toLowerCase();
-      const usrWord = usrMatch[2].trim();
-      if (usrArt !== expArt) {
-        return {
-          correct: false,
-          exact: false,
-          caseWarning: false,
-          artikelMismatch: true,
-          expectedFull,
-          message: `Wrong Artikel "${usrArt}" — expected "${expArt} ${expWord}".`,
-        };
-      }
-      if (usrWord === expWord) {
-        return {
-          correct: true,
-          exact: true,
-          caseWarning: false,
-          artikelMismatch: false,
-          expectedFull,
-          message: `Exact match: ${expectedFull}`,
-        };
-      }
-      if (usrWord.toLowerCase() === expWord.toLowerCase()) {
-        return {
-          correct: true,
-          exact: false,
-          caseWarning: true,
-          artikelMismatch: false,
-          expectedFull,
-          message: `Correct word & Artikel, watch German capitalization: "${expectedFull}"`,
-        };
-      }
-      return {
-        correct: false,
-        exact: false,
-        caseWarning: false,
-        artikelMismatch: false,
-        expectedFull,
-        message: `Spelling mismatch. Expected "${expectedFull}".`,
-      };
-    }
-
-    if (userTrim === expectedFull) {
-      return {
-        correct: true,
-        exact: true,
-        caseWarning: false,
-        artikelMismatch: false,
-        expectedFull,
-        message: `Exact match: ${expectedFull}`,
-      };
-    }
-    if (userTrim.toLowerCase() === expectedFull.toLowerCase()) {
-      return {
-        correct: true,
-        exact: false,
-        caseWarning: true,
-        artikelMismatch: false,
-        expectedFull,
-        message: `Correct! Watch capitalization: "${expectedFull}"`,
-      };
-    }
-    return {
-      correct: false,
-      exact: false,
-      caseWarning: false,
-      artikelMismatch: false,
-      expectedFull,
-      message: `Expected "${expectedFull}" — flagged to Weak Bank.`,
-    };
-  }
-
-  // English fuzzy match
-  const uLow = userTrim.toLowerCase();
-  const eLow = expectedFull.toLowerCase();
-  if (uLow === eLow) {
-    return {
-      correct: true,
-      exact: true,
-      caseWarning: false,
-      artikelMismatch: false,
-      expectedFull,
-      message: `Exact match: ${expectedFull}`,
-    };
-  }
-  const dist = levenshtein(uLow, eLow);
-  const tolerance = eLow.length >= 7 ? 2 : eLow.length >= 4 ? 1 : 0;
-  if (dist <= tolerance && uLow.length > 0) {
-    return {
-      correct: true,
-      exact: false,
-      caseWarning: false,
-      artikelMismatch: false,
-      expectedFull,
-      message: `Fuzzy match accepted (${dist} typo). Exact: "${expectedFull}"`,
-    };
-  }
-  return {
-    correct: false,
-    exact: false,
-    caseWarning: false,
-    artikelMismatch: false,
-    expectedFull,
-    message: `Expected "${expectedFull}" — flagged to Weak Bank.`,
-  };
 }
 
 export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
@@ -236,25 +69,45 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
   onBulkImport,
   onClose,
 }) => {
-  const [tab, setTab] = useState<'manage' | 'quiz' | 'import'>('manage');
+  const [tab, setTab] = useState<'quiz' | 'manage' | 'import'>('quiz');
+
+  // Manage / Add Form state
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [prompt, setPrompt] = useState('');
   const [answer, setAnswer] = useState('');
   const [artikel, setArtikel] = useState('');
   const [sentence, setSentence] = useState('');
   const [lang, setLang] = useState<'en' | 'de'>(defaultMode === 'en' ? 'en' : 'de');
+  const [dupError, setDupError] = useState<FlashcardItem | null>(null);
   const [search, setSearch] = useState('');
+  const [dictFilter, setDictFilter] = useState<DictFilter>('all');
+  const [dictLevel, setDictLevel] = useState<string>('ALL');
+  const [visibleLimit, setVisibleLimit] = useState(50);
 
-  // Quiz state
+  // Gemini Notebook Quiz & Multi-Round Re-Ask state
   const [quizFilter, setQuizFilter] = useState<QuizLangFilter>(defaultMode);
-  const [quizCount, setQuizCount] = useState<10 | 15 | 20>(10);
-  const [dictationMode, setDictationMode] = useState(false);
-  const [deck, setDeck] = useState<FlashcardItem[]>([]);
+  const [direction, setDirection] = useState<PracticeDirection>('meaning-to-word');
+  const [focus, setFocus] = useState<DeckFocus>('smart');
+  const [levelFilter, setLevelFilter] = useState<string>('ALL');
+  const [quizCount, setQuizCount] = useState<10 | 15 | 20 | 30>(15);
+
+  const [deck, setDeck] = useState<FlashcardItem[]>(() =>
+    buildStudyDeck(cards, {
+      langFilter: defaultMode,
+      focus: 'smart',
+      levelFilter: 'ALL',
+      count: 15,
+    })
+  );
   const [quizIdx, setQuizIdx] = useState(0);
+  const [roundNum, setRoundNum] = useState(1);
+  const [roundMissed, setRoundMissed] = useState<FlashcardItem[]>([]);
   const [quizInput, setQuizInput] = useState('');
-  const [evalRes, setEvalRes] = useState<EvalResult | null>(null);
+  const [evalRes, setEvalRes] = useState<JudgeResult | null>(null);
+  const [revealedWithoutSubmit, setRevealedWithoutSubmit] = useState(false);
+  const [cardDecisionCorrect, setCardDecisionCorrect] = useState<boolean | null>(null);
   const [score, setScore] = useState({ correct: 0, total: 0 });
-  const [quizFinished, setQuizFinished] = useState(false);
+  const [roundFinished, setRoundFinished] = useState(false);
 
   // Import state
   const [importText, setImportText] = useState('');
@@ -262,16 +115,42 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
   const quizInputRef = useRef<HTMLInputElement>(null);
 
   const weakCount = useMemo(() => cards.filter((c) => c.weak).length, [cards]);
+  const masteredCount = cards.length - weakCount;
+  const customCount = useMemo(() => cards.filter((c) => !c.is_base).length, [cards]);
+
+  // Live duplicate detection while user types a new word
+  const liveDuplicate = useMemo(() => {
+    if (!answer.trim()) return undefined;
+    return findDuplicateCard(cards, answer, lang, artikel, editingId);
+  }, [cards, answer, lang, artikel, editingId]);
+
   const filteredCards = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return cards;
-    return cards.filter(
-      (c) =>
+    return cards.filter((c) => {
+      if (dictFilter === 'de' && c.lang !== 'de') return false;
+      if (dictFilter === 'en' && c.lang !== 'en') return false;
+      if (dictFilter === 'weak' && !c.weak) return false;
+      if (dictFilter === 'mastered' && c.weak) return false;
+      if (dictFilter === 'custom' && c.is_base) return false;
+      if (dictLevel !== 'ALL' && (c.level || '') !== dictLevel) return false;
+      if (!q) return true;
+      return (
         c.prompt.toLowerCase().includes(q) ||
         c.answer.toLowerCase().includes(q) ||
+        (c.code || '').toLowerCase().includes(q) ||
+        (c.level || '').toLowerCase().includes(q) ||
         c.sentence.toLowerCase().includes(q)
-    );
-  }, [cards, search]);
+      );
+    });
+  }, [cards, search, dictFilter, dictLevel]);
+
+  useEffect(() => {
+    setVisibleLimit(50);
+  }, [search, dictFilter, dictLevel]);
+
+  const speakCardAudio = (card: FlashcardItem, rate = 0.92) => {
+    speakText(formatFullWord(card), card.lang, rate);
+  };
 
   const resetForm = () => {
     setEditingId(undefined);
@@ -279,12 +158,13 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
     setAnswer('');
     setArtikel('');
     setSentence('');
+    setDupError(null);
   };
 
   const handleSaveCard = (e: React.FormEvent) => {
     e.preventDefault();
     if (!prompt.trim() || !answer.trim()) return;
-    onUpsert({
+    const res = onUpsert({
       id: editingId,
       prompt: prompt.trim(),
       answer: answer.trim(),
@@ -292,6 +172,10 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
       sentence: sentence.trim(),
       lang,
     });
+    if (!res.ok) {
+      setDupError(res.duplicate || liveDuplicate || null);
+      return;
+    }
     resetForm();
   };
 
@@ -302,37 +186,93 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
     setArtikel(c.artikel);
     setSentence(c.sentence);
     setLang(c.lang);
+    setDupError(null);
     setTab('manage');
   };
 
-  const beginQuiz = () => {
-    const generated = buildWeightedDeck(cards, quizFilter, quizCount);
-    setDeck(generated);
+  const startRoundWithDeck = (nextDeck: FlashcardItem[], nextRoundNumber: number, dirOverride?: PracticeDirection) => {
+    const activeDir = dirOverride || direction;
+    setDeck(nextDeck);
     setQuizIdx(0);
+    setRoundNum(nextRoundNumber);
+    setRoundMissed([]);
     setQuizInput('');
     setEvalRes(null);
+    setRevealedWithoutSubmit(false);
+    setCardDecisionCorrect(null);
     setScore({ correct: 0, total: 0 });
-    setQuizFinished(false);
+    setRoundFinished(false);
     setTab('quiz');
-    if (generated[0] && dictationMode) {
-      const fullWord =
-        generated[0].lang === 'de' && generated[0].artikel
-          ? `${generated[0].artikel} ${generated[0].answer}`
-          : generated[0].answer;
-      setTimeout(() => speakText(fullWord, generated[0].lang), 180);
+    if (nextDeck[0] && activeDir === 'dictation') {
+      setTimeout(() => speakCardAudio(nextDeck[0]), 180);
     }
+    setTimeout(() => quizInputRef.current?.focus(), 80);
+  };
+
+  const beginFreshSession = (opts?: {
+    langFilter?: QuizLangFilter;
+    focus?: DeckFocus;
+    levelFilter?: string;
+    count?: 10 | 15 | 20 | 30;
+    direction?: PracticeDirection;
+  }) => {
+    const lf = opts?.langFilter ?? quizFilter;
+    const fc = opts?.focus ?? focus;
+    const lv = opts?.levelFilter ?? levelFilter;
+    const ct = opts?.count ?? quizCount;
+    const dr = opts?.direction ?? direction;
+
+    const generated = buildStudyDeck(cards, {
+      langFilter: lf,
+      focus: fc,
+      levelFilter: lv,
+      count: ct,
+    });
+    startRoundWithDeck(generated, 1, dr);
+  };
+
+  const startNextMissedRound = () => {
+    if (roundMissed.length === 0) return;
+    // Re-shuffle missed cards for the follow-up round
+    const reshuffled = [...roundMissed].sort(() => Math.random() - 0.5);
+    startRoundWithDeck(reshuffled, roundNum + 1);
+  };
+
+  const recordOutcome = (card: FlashcardItem, isCorrect: boolean, alreadyCounted: boolean) => {
+    onRecordResult(card.id, isCorrect);
+    setCardDecisionCorrect(isCorrect);
+    if (!alreadyCounted) {
+      setScore((s) => ({
+        correct: s.correct + (isCorrect ? 1 : 0),
+        total: s.total + 1,
+      }));
+    } else if (cardDecisionCorrect !== null && cardDecisionCorrect !== isCorrect) {
+      setScore((s) => ({
+        ...s,
+        correct: Math.max(0, s.correct + (isCorrect ? 1 : -1)),
+      }));
+    }
+
+    setRoundMissed((prev) => {
+      const without = prev.filter((m) => m.id !== card.id);
+      return isCorrect ? without : [...without, card];
+    });
   };
 
   const submitQuizAnswer = () => {
     const card = deck[quizIdx];
-    if (!card || evalRes) return;
-    const res = evaluateAnswer(card, quizInput);
+    if (!card || evalRes || revealedWithoutSubmit) return;
+    const res = judgeAnswer(card, quizInput, direction);
     setEvalRes(res);
-    onRecordResult(card.id, res.correct);
-    setScore((s) => ({
-      correct: s.correct + (res.correct ? 1 : 0),
-      total: s.total + 1,
-    }));
+    recordOutcome(card, res.correct, false);
+  };
+
+  const handleFlipReveal = () => {
+    const card = deck[quizIdx];
+    if (!card || evalRes || revealedWithoutSubmit) return;
+    setRevealedWithoutSubmit(true);
+    // Default when flipping without typing: mark for practice unless user taps "Got It"
+    recordOutcome(card, false, false);
   };
 
   const nextQuizCard = () => {
@@ -341,16 +281,14 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
       setQuizIdx(nextIdx);
       setQuizInput('');
       setEvalRes(null);
-      if (dictationMode && deck[nextIdx]) {
-        const fullWord =
-          deck[nextIdx].lang === 'de' && deck[nextIdx].artikel
-            ? `${deck[nextIdx].artikel} ${deck[nextIdx].answer}`
-            : deck[nextIdx].answer;
-        setTimeout(() => speakText(fullWord, deck[nextIdx].lang), 160);
+      setRevealedWithoutSubmit(false);
+      setCardDecisionCorrect(null);
+      if (direction === 'dictation' && deck[nextIdx]) {
+        setTimeout(() => speakCardAudio(deck[nextIdx]), 160);
       }
       setTimeout(() => quizInputRef.current?.focus(), 60);
     } else {
-      setQuizFinished(true);
+      setRoundFinished(true);
     }
   };
 
@@ -364,9 +302,21 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
       mime = 'text/csv';
       ext = 'csv';
       const esc = (s: string) => `"${(s || '').replace(/"/g, '""')}"`;
-      const rows = ['prompt,answer,artikel,sentence,lang,weak'];
+      const rows = ['prompt,answer,artikel,sentence,lang,level,pos,plural_form,weak'];
       for (const c of cards) {
-        rows.push([esc(c.prompt), esc(c.answer), esc(c.artikel), esc(c.sentence), c.lang, String(c.weak)].join(','));
+        rows.push(
+          [
+            esc(c.prompt),
+            esc(c.answer),
+            esc(c.artikel),
+            esc(c.sentence),
+            c.lang,
+            esc(c.level || ''),
+            esc(c.pos || ''),
+            esc(c.plural_form || ''),
+            String(c.weak),
+          ].join(',')
+        );
       }
       content = rows.join('\n');
     }
@@ -404,14 +354,14 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
         return;
       }
 
-      // CSV parser (supports quoted fields)
       const lines = text.split(/\r?\n/).filter((l) => l.trim());
       const start = lines[0]?.toLowerCase().includes('prompt') ? 1 : 0;
       const imported: Array<Omit<FlashcardItem, 'id' | 'created_at' | 'review_count'>> = [];
       for (let i = start; i < lines.length; i++) {
-        const cols = lines[i]
-          .match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g)
-          ?.map((c) => c.replace(/^"|"$/g, '').replace(/""/g, '"')) || lines[i].split(',');
+        const cols =
+          lines[i]
+            .match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g)
+            ?.map((c) => c.replace(/^"|"$/g, '').replace(/""/g, '"')) || lines[i].split(',');
         if (cols.length >= 2 && cols[0].trim() && cols[1].trim()) {
           imported.push({
             prompt: cols[0].trim(),
@@ -434,16 +384,20 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
   };
 
   const activeCard = deck[quizIdx];
+  const isRevealed = Boolean(evalRes) || revealedWithoutSubmit;
+  const progressPct = deck.length ? Math.round(((quizIdx + (isRevealed ? 1 : 0)) / deck.length) * 100) : 0;
 
   return (
     <div className="space-y-4">
+      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-display text-xl font-bold tracking-tight">
-            Flashcards &amp; Revision ({cards.length})
+            Notebook Flashcards ({cards.length.toLocaleString()})
           </h2>
           <p className="text-xs text-[var(--ink-2)]">
-            {weakCount} Weak Bank · {cards.length - weakCount} Mastered · 60/40 Weighted Quiz
+            {weakCount.toLocaleString()} Active/Weak · {masteredCount.toLocaleString()} Mastered ·{' '}
+            {customCount} Custom
           </p>
         </div>
 
@@ -451,17 +405,17 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
           <div className="seg">
             <button
               type="button"
-              onClick={() => setTab('manage')}
-              className={`seg-btn ${tab === 'manage' ? 'active bg-[var(--ink)]' : ''}`}
+              onClick={() => setTab('quiz')}
+              className={`seg-btn ${tab === 'quiz' ? 'active bg-[var(--ink)]' : ''}`}
             >
-              Cards
+              Study &amp; Quiz
             </button>
             <button
               type="button"
-              onClick={beginQuiz}
-              className={`seg-btn ${tab === 'quiz' ? 'active bg-[var(--ink)]' : ''}`}
+              onClick={() => setTab('manage')}
+              className={`seg-btn ${tab === 'manage' ? 'active bg-[var(--ink)]' : ''}`}
             >
-              Quiz
+              Dictionary &amp; Add
             </button>
             <button
               type="button"
@@ -477,8 +431,479 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
         </div>
       </div>
 
+      {/* TAB 1: GEMINI NOTEBOOK FLASHCARD + SELF-ANSWER JUDGE + NEXT-ROUND LOOP */}
+      {tab === 'quiz' && (
+        <div className="space-y-3.5">
+          {/* Compact Session Builder Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <select
+                value={quizFilter}
+                onChange={(e) => {
+                  const val = e.target.value as QuizLangFilter;
+                  setQuizFilter(val);
+                  beginFreshSession({ langFilter: val });
+                }}
+                className="input-clean w-auto py-1.5 text-xs"
+              >
+                <option value="en-de">General (En + De)</option>
+                <option value="de">Deutsch Only</option>
+                <option value="en">English Only</option>
+              </select>
+
+              <select
+                value={direction}
+                onChange={(e) => {
+                  const val = e.target.value as PracticeDirection;
+                  setDirection(val);
+                  beginFreshSession({ direction: val });
+                }}
+                className="input-clean w-auto py-1.5 text-xs"
+              >
+                <option value="meaning-to-word">Meaning → Type Word</option>
+                <option value="word-to-meaning">Word → Type Meaning</option>
+                <option value="dictation">Listen &amp; Type</option>
+              </select>
+
+              <select
+                value={focus}
+                onChange={(e) => {
+                  const val = e.target.value as DeckFocus;
+                  setFocus(val);
+                  beginFreshSession({ focus: val });
+                }}
+                className="input-clean w-auto py-1.5 text-xs"
+              >
+                <option value="smart">Smart Mix (SRS)</option>
+                <option value="weak">Weak Bank Only</option>
+                <option value="level">By Level</option>
+                <option value="custom">Custom Words</option>
+              </select>
+
+              {focus === 'level' && (
+                <select
+                  value={levelFilter}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setLevelFilter(val);
+                    beginFreshSession({ levelFilter: val });
+                  }}
+                  className="input-clean w-auto py-1.5 text-xs"
+                >
+                  {LEVEL_OPTIONS.map((lv) => (
+                    <option key={lv} value={lv}>
+                      {lv === 'ALL' ? 'All Levels' : lv}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <select
+                value={quizCount}
+                onChange={(e) => {
+                  const val = Number(e.target.value) as 10 | 15 | 20 | 30;
+                  setQuizCount(val);
+                  beginFreshSession({ count: val });
+                }}
+                className="input-clean w-auto py-1.5 text-xs"
+              >
+                <option value={10}>10 Cards</option>
+                <option value={15}>15 Cards</option>
+                <option value={20}>20 Cards</option>
+                <option value={30}>30 Cards</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => beginFreshSession()}
+              className="chip-btn accent px-3 py-1.5 text-xs"
+              title="Generate a new shuffled study set"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>New Set</span>
+            </button>
+          </div>
+
+          {deck.length === 0 ? (
+            <div className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-8 text-center">
+              <p className="text-sm text-[var(--ink-2)]">
+                No cards match this filter ({quizFilter === 'en-de' ? 'General' : quizFilter.toUpperCase()} · {focus}).
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setFocus('smart');
+                  setLevelFilter('ALL');
+                  beginFreshSession({ focus: 'smart', levelFilter: 'ALL' });
+                }}
+                className="chip-btn accent mt-4 px-4 py-2"
+              >
+                Switch to Smart Mix
+              </button>
+            </div>
+          ) : roundFinished ? (
+            <div className="space-y-4 rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-6 text-center">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 py-1 font-mono text-[11px] font-semibold text-[var(--accent)]">
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Round {roundNum} Complete</span>
+              </div>
+
+              <div className="font-mono text-4xl font-bold text-[var(--ink)]">
+                {score.correct} / {score.total}
+              </div>
+
+              {roundMissed.length > 0 ? (
+                <>
+                  <p className="text-xs text-[var(--ink-2)]">
+                    <strong>{roundMissed.length}</strong> word{roundMissed.length > 1 ? 's' : ''} queued
+                    for <strong>Round {roundNum + 1}</strong> so you master them before moving on:
+                  </p>
+                  <div className="mx-auto max-h-40 max-w-lg space-y-1.5 overflow-y-auto text-left">
+                    {roundMissed.map((m) => (
+                      <div key={m.id} className="item-row py-1.5 text-xs">
+                        <strong className="text-[var(--ink)]">{formatFullWord(m)}</strong>
+                        <span className="truncate text-[var(--ink-2)]">{m.prompt}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={startNextMissedRound}
+                      className="chip-btn accent px-5 py-2.5 text-xs font-semibold"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      <span>
+                        Start Round {roundNum + 1} (Re-ask {roundMissed.length} Missed)
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => beginFreshSession()}
+                      className="chip-btn px-4 py-2.5 text-xs"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>Fresh Batch</span>
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs text-emerald-400">
+                    All words in this set mastered! Weak bank updated in Supabase.
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => beginFreshSession()}
+                      className="chip-btn accent px-5 py-2.5 text-xs font-semibold"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>Practice Next {quizCount} Words</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTab('manage')}
+                      className="chip-btn px-4 py-2.5 text-xs"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" />
+                      <span>Browse Dictionary</span>
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : activeCard ? (
+            <div className="space-y-3.5 rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-5">
+              {/* Notebook Card Top Bar */}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
+                        roundNum > 1
+                          ? 'bg-amber-500/20 text-amber-300'
+                          : 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      }`}
+                    >
+                      {roundNum > 1 ? `ROUND ${roundNum} · RE-PRACTICE` : `ROUND 1`}
+                    </span>
+                    <span className="font-mono text-[11px] text-[var(--ink-2)]">
+                      {quizIdx + 1} / {deck.length}
+                    </span>
+                    {activeCard.code && <span className="lang-tag">{activeCard.code}</span>}
+                    {activeCard.level && <span className="lang-tag">{activeCard.level}</span>}
+                    {activeCard.pos && <span className="lang-tag">{activeCard.pos}</span>}
+                    <span className="lang-tag uppercase">{activeCard.lang}</span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => speakCardAudio(activeCard, 0.92)}
+                      className="chip-btn px-2.5 py-1 text-[11px]"
+                      title="Listen (Normal Speed)"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                      <span>Speak</span>
+                    </button>
+                    {direction === 'dictation' && (
+                      <button
+                        type="button"
+                        onClick={() => speakCardAudio(activeCard, 0.72)}
+                        className="chip-btn px-2.5 py-1 text-[11px]"
+                        title="Listen Slowly"
+                      >
+                        <Headphones className="h-3.5 w-3.5" />
+                        <span>Slow</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Progress Strip */}
+                <div className="bar-track h-1.5">
+                  <div className="bar-fill" style={{ width: `${progressPct}%` }} />
+                </div>
+              </div>
+
+              {/* Notebook Card Prompt Surface */}
+              <div className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface)] p-5">
+                {direction === 'dictation' && !isRevealed ? (
+                  <div className="space-y-2 py-2 text-center">
+                    <div className="font-display text-lg font-semibold text-[var(--ink)]">
+                      Listen &amp; Type What You Hear
+                    </div>
+                    <p className="text-xs text-[var(--ink-2)]">
+                      {activeCard.lang === 'de'
+                        ? 'Include der / die / das for German nouns'
+                        : 'Type the English word you hear'}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => speakCardAudio(activeCard)}
+                      className="chip-btn accent mx-auto mt-2 px-4 py-2 text-xs"
+                    >
+                      <Volume2 className="h-4 w-4" />
+                      <span>Play Pronunciation</span>
+                    </button>
+                  </div>
+                ) : direction === 'word-to-meaning' ? (
+                  <div className="space-y-1.5">
+                    <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-3)]">
+                      What does this {activeCard.lang === 'de' ? 'German' : 'English'} word mean?
+                    </div>
+                    <div className="font-display text-2xl font-bold text-[var(--ink)] sm:text-3xl">
+                      {formatFullWord(activeCard)}
+                    </div>
+                    {activeCard.plural_form && (
+                      <div className="font-mono text-xs text-[var(--ink-2)]">
+                        Forms: {activeCard.plural_form}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-3)]">
+                      Recall the {activeCard.lang === 'de' ? 'German word (+ Artikel)' : 'English word'}
+                    </div>
+                    <div className="font-display text-xl font-bold leading-snug text-[var(--ink)] sm:text-2xl">
+                      {activeCard.prompt}
+                    </div>
+                    {activeCard.sentence && (
+                      <p className="pt-1 text-xs italic text-[var(--ink-3)]">
+                        Context: &ldquo;{activeCard.sentence}&rdquo;
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Self-Answer Input */}
+              <div className="space-y-2">
+                <input
+                  ref={quizInputRef}
+                  type="text"
+                  value={quizInput}
+                  disabled={isRevealed}
+                  onChange={(e) => setQuizInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      if (isRevealed) nextQuizCard();
+                      else submitQuizAnswer();
+                    }
+                  }}
+                  placeholder={
+                    direction === 'word-to-meaning'
+                      ? 'Type meaning in your own words (e.g. leave behind / departure)...'
+                      : activeCard.lang === 'de'
+                        ? 'Type German answer (e.g. der Tisch / abfahren)...'
+                        : 'Type English word...'
+                  }
+                  className="input-clean font-mono"
+                  autoFocus
+                />
+
+                {/* One-click German Umlaut Bar */}
+                {activeCard.lang === 'de' && direction !== 'word-to-meaning' && !isRevealed && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {['ä', 'ö', 'ü', 'ß', 'Ä', 'Ö', 'Ü'].map((ch) => (
+                      <button
+                        key={ch}
+                        type="button"
+                        onClick={() => {
+                          setQuizInput((v) => v + ch);
+                          quizInputRef.current?.focus();
+                        }}
+                        className="chip-btn px-2.5 py-1 font-mono text-xs"
+                      >
+                        {ch}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Revealed Card Back + Judge Feedback */}
+              {isRevealed && (
+                <div className="space-y-2.5">
+                  <div
+                    className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+                      cardDecisionCorrect
+                        ? evalRes?.caseWarning || evalRes?.closeMatch
+                          ? 'border-amber-500/45 bg-amber-500/12 text-amber-300'
+                          : 'border-emerald-500/45 bg-emerald-500/12 text-emerald-400'
+                        : 'border-red-500/45 bg-red-500/12 text-red-400'
+                    }`}
+                  >
+                    {evalRes
+                      ? evalRes.message
+                      : cardDecisionCorrect
+                        ? 'Marked as Known!'
+                        : 'Card flipped — queued for Next Round practice.'}
+                  </div>
+
+                  {/* Full Card Back Breakdown (like Gemini Notebook answer side) */}
+                  <div className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface)] p-4 text-xs">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <div>
+                        <span className="font-mono text-[10px] uppercase text-[var(--ink-3)]">
+                          Answer:{' '}
+                        </span>
+                        <strong className="font-display text-base text-[var(--ink)]">
+                          {formatFullWord(activeCard)}
+                        </strong>
+                        {activeCard.plural_form && (
+                          <span className="ml-2 font-mono text-[11px] text-[var(--ink-2)]">
+                            ({activeCard.plural_form})
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => speakCardAudio(activeCard)}
+                        className="chip-btn px-2 py-1 text-[10px]"
+                      >
+                        <Volume2 className="h-3 w-3" />
+                        <span>Hear</span>
+                      </button>
+                    </div>
+                    <div className="mt-1.5 text-[var(--ink-2)]">
+                      <span className="font-mono text-[10px] uppercase text-[var(--ink-3)]">
+                        Meaning:{' '}
+                      </span>
+                      {activeCard.prompt}
+                    </div>
+                    {activeCard.sentence && (
+                      <div className="mt-1 italic text-[var(--ink-3)]">
+                        &ldquo;{activeCard.sentence}&rdquo;
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Bottom Controls */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div className="flex items-center gap-3 font-mono text-xs text-[var(--ink-2)]">
+                  <span>
+                    Score: {score.correct}/{score.total}
+                  </span>
+                  {roundMissed.length > 0 && (
+                    <span className="text-amber-400">
+                      Next Round Queue: {roundMissed.length}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  {!isRevealed ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={handleFlipReveal}
+                        className="chip-btn px-3 py-2 text-xs"
+                        title="Flip card to reveal answer and re-ask next round"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        <span>Flip / Reveal</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={submitQuizAnswer}
+                        className="chip-btn accent px-4 py-2 text-xs"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        <span>Judge Answer</span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {cardDecisionCorrect ? (
+                        <button
+                          type="button"
+                          onClick={() => recordOutcome(activeCard, false, true)}
+                          className="chip-btn px-3 py-2 text-xs text-amber-300"
+                        >
+                          <Layers className="h-3.5 w-3.5" />
+                          <span>Re-ask Next Round</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => recordOutcome(activeCard, true, true)}
+                          className="chip-btn px-3 py-2 text-xs text-emerald-400"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          <span>I Knew It (Pass)</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={nextQuizCard}
+                        className="chip-btn accent px-4 py-2 text-xs"
+                      >
+                        <span>
+                          {quizIdx + 1 < deck.length
+                            ? 'Next Card →'
+                            : roundMissed.length > 0
+                              ? `Review Round ${roundNum} →`
+                              : 'Finish Set →'}
+                        </span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      {/* TAB 2: DICTIONARY BROWSER + ADD WORD WITH DUPLICATE GUARD */}
       {tab === 'manage' && (
-        <div className="space-y-4">
+        <div className="space-y-3.5">
           <form
             onSubmit={handleSaveCard}
             className="space-y-2.5 rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5"
@@ -486,19 +911,34 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <input
                 type="text"
-                value={prompt}
-                onChange={(e) => setPrompt(e.target.value)}
-                placeholder="Prompt / Meaning (e.g., the table)"
+                value={answer}
+                onChange={(e) => {
+                  setAnswer(e.target.value);
+                  setDupError(null);
+                }}
+                placeholder="Word / Answer (e.g., der Tisch / mitigate)"
                 className="input-clean"
               />
               <input
                 type="text"
-                value={answer}
-                onChange={(e) => setAnswer(e.target.value)}
-                placeholder="Answer (e.g., Tisch / mitigate)"
+                value={prompt}
+                onChange={(e) => setPrompt(e.target.value)}
+                placeholder="Meaning / Prompt (e.g., the table)"
                 className="input-clean"
               />
             </div>
+
+            {(dupError || liveDuplicate) && (
+              <div className="flex items-start gap-2 rounded-xl border border-amber-500/45 bg-amber-500/12 px-3 py-2 text-xs text-amber-300">
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <div>
+                  <strong>Word already there in dictionary:</strong>{' '}
+                  {formatFullWord(dupError || liveDuplicate!)} — {(dupError || liveDuplicate!).prompt}
+                  {(dupError || liveDuplicate!).code ? ` [${(dupError || liveDuplicate!).code}]` : ''}
+                  {'. Duplicate will not be added.'}
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               <select
@@ -551,7 +991,11 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
                     Cancel
                   </button>
                 )}
-                <button type="submit" className="chip-btn accent px-4 py-1.5">
+                <button
+                  type="submit"
+                  disabled={Boolean(liveDuplicate)}
+                  className="chip-btn accent px-4 py-1.5 disabled:opacity-45"
+                >
                   <Plus className="h-3.5 w-3.5" />
                   <span>{editingId ? 'Update Card' : 'Add Flashcard'}</span>
                 </button>
@@ -559,281 +1003,135 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
             </div>
           </form>
 
-          {/* Quiz launcher bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] px-3.5 py-2.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={quizFilter}
-                onChange={(e) => setQuizFilter(e.target.value as QuizLangFilter)}
-                className="input-clean w-auto py-1.5 text-xs"
-              >
-                <option value="en-de">Mixed (En-De)</option>
-                <option value="de">Deutsch Only</option>
-                <option value="en">English Only</option>
-              </select>
-              <select
-                value={quizCount}
-                onChange={(e) => setQuizCount(Number(e.target.value) as 10 | 15 | 20)}
-                className="input-clean w-auto py-1.5 text-xs"
-              >
-                <option value={10}>10 Cards</option>
-                <option value={15}>15 Cards</option>
-                <option value={20}>20 Cards</option>
-              </select>
+          {/* Dictionary Filters */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                ['all', `All (${cards.length.toLocaleString()})`],
+                ['de', 'Deutsch'],
+                ['en', 'English'],
+                ['weak', `Weak (${weakCount.toLocaleString()})`],
+                ['mastered', `Mastered (${masteredCount.toLocaleString()})`],
+                ['custom', `Custom (${customCount})`],
+              ] as Array<[DictFilter, string]>
+            ).map(([id, label]) => (
               <button
+                key={id}
                 type="button"
-                onClick={() => setDictationMode((d) => !d)}
-                className={`chip-btn px-2.5 py-1 text-[11px] ${dictationMode ? 'accent' : ''}`}
-                title="Listen & Type Dictation Mode"
+                onClick={() => setDictFilter(id)}
+                className={`chip-btn px-2.5 py-1 text-[11px] ${dictFilter === id ? 'accent' : ''}`}
               >
-                <Headphones className="h-3.5 w-3.5" />
-                <span>Dictation</span>
+                {label}
               </button>
-            </div>
-            <button type="button" onClick={beginQuiz} className="chip-btn accent px-4 py-1.5">
-              <Play className="h-3.5 w-3.5" />
-              <span>Start Revision</span>
-            </button>
+            ))}
+
+            <select
+              value={dictLevel}
+              onChange={(e) => setDictLevel(e.target.value)}
+              className="input-clean ml-auto w-auto py-1 text-xs"
+            >
+              {LEVEL_OPTIONS.map((lv) => (
+                <option key={lv} value={lv}>
+                  {lv === 'ALL' ? 'All Levels' : lv}
+                </option>
+              ))}
+            </select>
           </div>
 
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search cards..."
+            placeholder="Search 5,541+ words, meanings, levels (A1, AWL, IELTS), or codes (DE-0001)..."
             className="input-clean"
           />
 
-          <div className="max-h-[250px] space-y-2 overflow-y-auto pr-1">
+          <div className="max-h-[260px] space-y-2 overflow-y-auto pr-1">
             {filteredCards.length === 0 ? (
               <div className="py-6 text-center text-xs text-[var(--ink-3)]">
-                No flashcards yet. Add cards above or import via CSV/JSON.
+                No matching flashcards found.
               </div>
             ) : (
-              filteredCards.map((c) => {
-                const fullAnswer =
-                  c.lang === 'de' && c.artikel && !/^(der|die|das)\s+/i.test(c.answer)
-                    ? `${c.artikel} ${c.answer}`
-                    : c.answer;
-                return (
-                  <div key={c.id} className="item-row">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <strong className="truncate text-[var(--ink)]">{fullAnswer}</strong>
-                        <span className="text-[var(--ink-3)]">←</span>
-                        <span className="truncate text-xs text-[var(--ink-2)]">{c.prompt}</span>
-                      </div>
-                      {c.sentence && (
-                        <div className="mt-0.5 truncate text-[11px] italic text-[var(--ink-3)]">
-                          &ldquo;{c.sentence}&rdquo;
+              <>
+                {filteredCards.slice(0, visibleLimit).map((c) => {
+                  const fullAnswer = formatFullWord(c);
+                  return (
+                    <div key={c.id} className="item-row">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <strong className="text-[var(--ink)]">{fullAnswer}</strong>
+                          {c.plural_form && (
+                            <span className="font-mono text-[10px] text-[var(--ink-3)]">
+                              ({c.plural_form})
+                            </span>
+                          )}
+                          <span className="text-[var(--ink-3)]">←</span>
+                          <span className="text-xs text-[var(--ink-2)]">{c.prompt}</span>
                         </div>
-                      )}
+                        {c.sentence && (
+                          <div className="mt-0.5 truncate text-[11px] italic text-[var(--ink-3)]">
+                            &ldquo;{c.sentence}&rdquo;
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1">
+                        {c.level && <span className="lang-tag">{c.level}</span>}
+                        <span
+                          className={`lang-tag ${
+                            c.weak
+                              ? 'border-red-500/40 text-red-400'
+                              : 'border-emerald-500/40 text-emerald-400'
+                          }`}
+                        >
+                          {c.weak ? 'Weak' : 'Mastered'}
+                        </span>
+                        <span className="lang-tag">{c.lang}</span>
+                        <button
+                          type="button"
+                          onClick={() => speakText(fullAnswer, c.lang)}
+                          className="rounded p-1 text-[var(--ink-3)] hover:text-[var(--accent)]"
+                          title="Listen (TTS)"
+                        >
+                          <Volume2 className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => startEditCard(c)}
+                          className="rounded p-1 text-[var(--ink-3)] hover:text-[var(--ink)]"
+                          title="Edit / Add personal sentence"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        {!c.is_base && (
+                          <button
+                            type="button"
+                            onClick={() => onDelete(c.id)}
+                            className="rounded p-1 text-[var(--ink-3)] hover:text-red-400"
+                            title="Delete custom card"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <span
-                        className={`lang-tag ${
-                          c.weak ? 'border-red-500/40 text-red-400' : 'border-emerald-500/40 text-emerald-400'
-                        }`}
-                      >
-                        {c.weak ? 'Weak' : 'Mastered'}
-                      </span>
-                      <span className="lang-tag">{c.lang}</span>
-                      <button
-                        type="button"
-                        onClick={() => speakText(fullAnswer, c.lang)}
-                        className="rounded p-1 text-[var(--ink-3)] hover:text-[var(--accent)]"
-                        title="Listen (TTS)"
-                      >
-                        <Volume2 className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => startEditCard(c)}
-                        className="rounded p-1 text-[var(--ink-3)] hover:text-[var(--ink)]"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDelete(c.id)}
-                        className="rounded p-1 text-[var(--ink-3)] hover:text-red-400"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })
+                  );
+                })}
+                {filteredCards.length > visibleLimit && (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleLimit((v) => v + 50)}
+                    className="chip-btn w-full justify-center py-2 text-xs"
+                  >
+                    Show 50 more ({filteredCards.length - visibleLimit} remaining)
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
       )}
 
-      {tab === 'quiz' && (
-        <div className="space-y-4">
-          {deck.length === 0 ? (
-            <div className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-8 text-center">
-              <p className="text-sm text-[var(--ink-2)]">
-                No cards match the selected language filter ({quizFilter.toUpperCase()}).
-              </p>
-              <button
-                type="button"
-                onClick={() => setTab('manage')}
-                className="chip-btn accent mt-4 px-4 py-2"
-              >
-                Add Cards First
-              </button>
-            </div>
-          ) : quizFinished ? (
-            <div className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-8 text-center">
-              <div className="font-mono text-4xl font-bold text-[var(--accent)]">
-                {score.correct}/{score.total}
-              </div>
-              <h3 className="mt-2 font-display text-xl font-bold">Revision Session Complete</h3>
-              <p className="mt-1 text-xs text-[var(--ink-2)]">
-                Missed cards were automatically flagged to tomorrow&apos;s Weak Bank.
-              </p>
-              <div className="mt-5 flex justify-center gap-2">
-                <button type="button" onClick={beginQuiz} className="chip-btn accent px-4 py-2">
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  <span>New Weighted Set</span>
-                </button>
-                <button type="button" onClick={() => setTab('manage')} className="chip-btn px-4 py-2">
-                  Back to Deck
-                </button>
-              </div>
-            </div>
-          ) : activeCard ? (
-            <div className="space-y-3 rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-mono text-[var(--ink-2)]">
-                  CARD {quizIdx + 1} / {deck.length} · {activeCard.lang.toUpperCase()}
-                  {activeCard.weak ? ' · WEAK BANK' : ''}
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const fullWord =
-                        activeCard.lang === 'de' && activeCard.artikel
-                          ? `${activeCard.artikel} ${activeCard.answer}`
-                          : activeCard.answer;
-                      speakText(fullWord, activeCard.lang);
-                    }}
-                    className="chip-btn px-2.5 py-1 text-[11px]"
-                  >
-                    <Volume2 className="h-3.5 w-3.5" />
-                    <span>Speak</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDictationMode((d) => !d)}
-                    className={`chip-btn px-2.5 py-1 text-[11px] ${dictationMode ? 'accent' : ''}`}
-                  >
-                    <Headphones className="h-3.5 w-3.5" />
-                    <span>{dictationMode ? 'Listen Mode' : 'Prompt Mode'}</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="py-2">
-                {dictationMode ? (
-                  <div className="text-sm text-[var(--ink-2)]">
-                    Listen &amp; type what you hear ({activeCard.lang === 'de' ? 'include der/die/das' : 'English'}):
-                  </div>
-                ) : (
-                  <div className="font-display text-2xl font-bold text-[var(--ink)]">
-                    {activeCard.prompt}
-                  </div>
-                )}
-                {activeCard.sentence && !dictationMode && (
-                  <p className="mt-1 text-xs italic text-[var(--ink-3)]">
-                    Context: &ldquo;{activeCard.sentence}&rdquo;
-                  </p>
-                )}
-              </div>
-
-              <input
-                ref={quizInputRef}
-                type="text"
-                value={quizInput}
-                onChange={(e) => setQuizInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    if (evalRes) nextQuizCard();
-                    else submitQuizAnswer();
-                  }
-                }}
-                placeholder={
-                  activeCard.lang === 'de'
-                    ? 'Type Artikel + Wort (e.g. der Tisch)...'
-                    : 'Type English answer...'
-                }
-                className="input-clean font-mono"
-                autoFocus
-              />
-
-              {/* One-click German Umlaut Bar */}
-              <div className="flex flex-wrap gap-1.5">
-                {['ä', 'ö', 'ü', 'ß', 'Ä', 'Ö', 'Ü'].map((ch) => (
-                  <button
-                    key={ch}
-                    type="button"
-                    onClick={() => {
-                      setQuizInput((v) => v + ch);
-                      quizInputRef.current?.focus();
-                    }}
-                    className="chip-btn px-2.5 py-1 font-mono text-xs"
-                  >
-                    {ch}
-                  </button>
-                ))}
-              </div>
-
-              {evalRes && (
-                <div
-                  className={`rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
-                    evalRes.correct
-                      ? evalRes.caseWarning
-                        ? 'border-amber-500/45 bg-amber-500/12 text-amber-300'
-                        : 'border-emerald-500/45 bg-emerald-500/12 text-emerald-400'
-                      : 'border-red-500/45 bg-red-500/12 text-red-400'
-                  }`}
-                >
-                  {evalRes.message}
-                </div>
-              )}
-
-              <div className="flex items-center justify-between pt-2">
-                <span className="font-mono text-xs text-[var(--ink-2)]">
-                  Score: {score.correct}/{score.total}
-                </span>
-                <div className="flex gap-2">
-                  {!evalRes ? (
-                    <button
-                      type="button"
-                      onClick={submitQuizAnswer}
-                      className="chip-btn accent px-4 py-2"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      <span>Check Answer</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={nextQuizCard}
-                      className="chip-btn accent px-4 py-2"
-                    >
-                      <span>{quizIdx + 1 < deck.length ? 'Next Card →' : 'Finish Quiz'}</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          ) : null}
-        </div>
-      )}
-
+      {/* TAB 3: BULK CSV / JSON IMPORT & EXPORT */}
       {tab === 'import' && (
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">
@@ -866,6 +1164,10 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
             />
           </div>
 
+          <p className="text-[11px] text-[var(--ink-3)]">
+            Duplicates already present in the 5,541-word dictionary or your custom deck are automatically skipped.
+          </p>
+
           <textarea
             rows={6}
             value={importText}
@@ -878,7 +1180,7 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
             onClick={() => parseAndImport(importText)}
             className="chip-btn accent w-full justify-center py-2.5"
           >
-            Import Pasted Cards
+            Import New Cards (Auto-Skip Duplicates)
           </button>
         </div>
       )}

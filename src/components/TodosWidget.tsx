@@ -141,7 +141,7 @@ export const TodosWidget: React.FC<TodosWidgetProps> = ({
                 onChange={(e) => setLang(e.target.value as LangMode)}
                 className="input-clean flex-1"
               >
-                <option value="en-de">En-De</option>
+                <option value="en-de">General</option>
                 <option value="en">English</option>
                 <option value="de">Deutsch</option>
               </select>
@@ -213,7 +213,7 @@ export const TodosWidget: React.FC<TodosWidgetProps> = ({
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1">
-                  <span className="lang-tag">{t.lang}</span>
+                  <span className="lang-tag">{t.lang === 'en-de' ? 'General' : t.lang}</span>
                   <button
                     type="button"
                     onClick={() => openEdit(t)}

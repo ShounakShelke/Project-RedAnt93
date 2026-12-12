@@ -274,6 +274,7 @@ export function App() {
           <VocabWidget
             key={id}
             entries={state.vocabEntries}
+            flashcards={state.flashcards}
             mode={state.settings.mode}
             editMode={editMode}
             widgetSize={size}
@@ -356,6 +357,8 @@ export function App() {
         dailyPct={dailyPct}
         editMode={editMode}
         isOnline={store.isOnline}
+        syncing={store.syncing}
+        realtimeStatus={store.realtimeStatus}
         queuedCount={store.queuedCount}
         onToggleTheme={() => store.setTheme(state.settings.theme === 'dark' ? 'light' : 'dark')}
         onChangeMode={handleModeChange}
@@ -490,14 +493,14 @@ export function App() {
               >
                 <div className="flex items-center justify-between">
                   <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">
-                    {state.flashcards.length} Cards
+                    {state.flashcards.length.toLocaleString()} Cards
                   </span>
                   <ArrowUpRight className="h-4 w-4 text-[var(--ink-3)] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[var(--accent)]" />
                 </div>
                 <div>
                   <div className="font-display text-[15px] font-bold">Flashcards</div>
                   <div className="text-[11px] text-[var(--ink-3)]">
-                    CRUD · 10–20 Quiz · Artikel
+                    Notebook Quiz · Judge · SRS
                   </div>
                 </div>
               </motion.button>
@@ -659,6 +662,8 @@ export function App() {
                   todayKey={studyDateKey}
                   todayJournal={todayJournal}
                   mockSessions={state.mockSessions}
+                  vocabEntries={state.vocabEntries}
+                  drafts={state.drafts}
                   onClose={() => setActiveModal(null)}
                 />
               )}
@@ -668,6 +673,10 @@ export function App() {
                   settings={state.settings}
                   dailyPct={dailyPct}
                   queuedCount={store.queuedCount}
+                  syncing={store.syncing}
+                  realtimeStatus={store.realtimeStatus}
+                  lastSyncedAt={store.lastSyncedAt}
+                  onSyncNow={store.syncNow}
                   onUpdateGoals={store.updateSkillGoals}
                   onSetIdleLock={store.setIdleLockMinutes}
                   onManualWrapUp={store.manualNightWrapUp}

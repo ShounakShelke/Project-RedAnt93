@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, ChevronDown, ChevronUp, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { AlertCircle, Check, ChevronDown, ChevronUp, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { findDuplicateCard, formatFullWord } from '../lib/flashcardUtils';
 import type {
   DailyJournalLog,
+  FlashcardItem,
   LangMode,
   MoodType,
   SkillGoals,
@@ -277,6 +279,7 @@ export const JournalWidget: React.FC<JournalWidgetProps> = ({
 
 interface VocabWidgetProps {
   entries: VocabEntry[];
+  flashcards: FlashcardItem[];
   mode: LangMode;
   editMode: boolean;
   widgetSize: WidgetSize;
@@ -292,6 +295,7 @@ interface VocabWidgetProps {
 
 export const VocabWidget: React.FC<VocabWidgetProps> = ({
   entries,
+  flashcards,
   mode,
   editMode,
   widgetSize,
@@ -309,6 +313,10 @@ export const VocabWidget: React.FC<VocabWidgetProps> = ({
   const [lang, setLang] = useState<'en' | 'de'>(mode === 'en' ? 'en' : 'de');
 
   const visible = entries.filter((v) => mode === 'en-de' || v.lang === mode);
+  const dictMatch = useMemo(
+    () => (word.trim() ? findDuplicateCard(flashcards, word, lang) : undefined),
+    [flashcards, word, lang]
+  );
 
   const openNew = () => {
     setEditingId(undefined);
@@ -397,6 +405,14 @@ export const VocabWidget: React.FC<VocabWidgetProps> = ({
               className="input-clean"
               autoFocus
             />
+            {dictMatch && (
+              <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-300">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">
+                  Already in dictionary: <strong>{formatFullWord(dictMatch)}</strong> — {dictMatch.prompt}
+                </span>
+              </div>
+            )}
             <input
               type="text"
               value={meaning}

@@ -53,9 +53,12 @@ export const RemindersWidget: React.FC<RemindersWidgetProps> = ({
   return (
     <section className={`glass glass-interactive p-5 ${editMode ? 'widget-jiggle' : ''}`}>
       <div className="mb-3.5 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Bell className="h-4 w-4 text-[var(--accent)]" />
-          <h2 className="font-display text-[17px] font-bold tracking-tight">Reminders</h2>
+        <div>
+          <div className="flex items-center gap-2">
+            <Bell className="h-4 w-4 text-[var(--accent)]" />
+            <h2 className="font-display text-[17px] font-bold tracking-tight">Reminders</h2>
+          </div>
+          <p className="text-[11px] text-[var(--ink-3)]">Auto-prunes items older than 4 days</p>
         </div>
 
         <div className="flex items-center gap-1.5">

@@ -1,7 +1,7 @@
--- Project RedAnt93 — Complete Supabase Schema & Security RPC
+-- Project RedAnt93 — Complete Supabase Schema, Realtime & Security RPC
 -- Run this in your Supabase SQL Editor (https://supabase.com/dashboard)
 
-create extension if not exists pgcrypto;
+create extension if not exists pgcrypto with schema extensions;
 
 -- ============================================================================
 -- 1. ACCESS GATE & SECURITY LOGS (Zero Plaintext Password in Frontend)
@@ -12,7 +12,7 @@ create table if not exists public.app_secrets (
 );
 
 insert into public.app_secrets (id, access_hash)
-values (1, crypt('bankai', gen_salt('bf')))
+values (1, extensions.crypt('bankai', extensions.gen_salt('bf')))
 on conflict (id) do nothing;
 
 alter table public.app_secrets enable row level security;
@@ -148,12 +148,24 @@ create table if not exists public.flashcards (
   artikel text not null default '',
   sentence text not null default '',
   lang text not null default 'de',
+  code text not null default '',
+  pos text not null default '',
+  plural_form text not null default '',
+  level text not null default '',
+  is_base boolean not null default false,
   weak boolean not null default true,
   review_count int not null default 0,
   last_reviewed_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.flashcards
+  add column if not exists code text not null default '',
+  add column if not exists pos text not null default '',
+  add column if not exists plural_form text not null default '',
+  add column if not exists level text not null default '',
+  add column if not exists is_base boolean not null default false;
 
 create table if not exists public.daily_journals (
   log_date date primary key default current_date,
@@ -203,8 +215,12 @@ create table if not exists public.app_settings (
   streak_count int not null default 0,
   last_streak_date text not null default '',
   widget_layout jsonb not null default '[]'::jsonb,
+  idle_lock_minutes int not null default 0,
   updated_at timestamptz not null default now()
 );
+
+alter table public.app_settings
+  add column if not exists idle_lock_minutes int not null default 0;
 
 -- ============================================================================
 -- 3. ROW LEVEL SECURITY & GRANTS (Personal App Data API Access)
@@ -232,16 +248,25 @@ begin
       'create policy "redant_all_access" on public.%I for all to anon, authenticated using (true) with check (true);',
       tbl
     );
+    if not exists (
+      select 1
+      from pg_publication_tables
+      where pubname = 'supabase_realtime'
+        and schemaname = 'public'
+        and tablename = tbl
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I;', tbl);
+    end if;
   end loop;
 end $$;
 
 -- ============================================================================
--- 4. AUTO-PRUNE TODOS OLDER THAN 4 DAYS
+-- 4. AUTO-PRUNE ONLY TODOS & REMINDERS OLDER THAN 4 DAYS (Keep Flashcards & History)
 -- ============================================================================
 create or replace function public.prune_old_todos()
 returns int
 language plpgsql
-security definer
+security invoker
 set search_path = public
 as $$
 declare
@@ -255,3 +280,42 @@ end;
 $$;
 
 grant execute on function public.prune_old_todos() to anon, authenticated;
+
+create or replace function public.prune_expired_items()
+returns jsonb
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  deleted_todos int;
+  deleted_reminders int;
+begin
+  delete from public.todos
+   where created_at < now() - interval '4 days';
+  get diagnostics deleted_todos = row_count;
+
+  delete from public.reminders
+   where created_at < now() - interval '4 days';
+  get diagnostics deleted_reminders = row_count;
+
+  return jsonb_build_object(
+    'todos', deleted_todos,
+    'reminders', deleted_reminders
+  );
+end;
+$$;
+
+grant execute on function public.prune_expired_items() to anon, authenticated;
+
+-- Optional scheduled hourly cleanup via pg_cron (when enabled)
+create extension if not exists pg_cron with schema pg_catalog;
+
+select cron.schedule(
+  'redant93-prune-todos-reminders',
+  '0 * * * *',
+  $$
+    delete from public.todos where created_at < now() - interval '4 days';
+    delete from public.reminders where created_at < now() - interval '4 days';
+  $$
+);
