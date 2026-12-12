@@ -56,6 +56,7 @@ export interface FlashcardItem {
   weak: boolean;
   review_count: number;
   last_reviewed_at?: string;
+  next_review_at?: string | null;
   created_at: string;
   updated_at?: string;
 }

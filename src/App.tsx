@@ -44,6 +44,7 @@ export function App() {
   const [activeReminderBanner, setActiveReminderBanner] = useState<ReminderItem | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [activeModal, setActiveModal] = useState<ModalType>(null);
+  const [quizFullscreen, setQuizFullscreen] = useState(false);
   const [lockScreenOpen, setLockScreenOpen] = useState(false);
   const [pureClockFSOpen, setPureClockFSOpen] = useState(false);
   const [editMode, setEditMode] = useState(false);
@@ -283,6 +284,10 @@ export function App() {
             onUpsert={store.upsertVocab}
             onPushToFlashcard={store.pushVocabToFlashcard}
             onDelete={store.deleteVocab}
+            onOpenFlashcards={() => {
+              setQuizFullscreen(false);
+              setActiveModal('quiz');
+            }}
           />
         );
       default:
@@ -323,7 +328,7 @@ export function App() {
             initial={{ opacity: 0, y: -16, x: '-50%' }}
             animate={{ opacity: 1, y: 0, x: '-50%' }}
             exit={{ opacity: 0, y: -12, x: '-50%' }}
-            className={`glass fixed left-1/2 top-[76px] z-[120] flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-medium shadow-xl ${
+            className={`glass fixed left-1/2 top-[76px] z-[120] flex items-center gap-2 rounded-lg px-4 py-2.5 text-xs font-medium shadow-xl ${
               toast.tone === 'alert'
                 ? 'border-red-500/50 text-red-300'
                 : toast.tone === 'success'
@@ -492,7 +497,7 @@ export function App() {
                 className="glass glass-interactive group flex w-full flex-col justify-between gap-2.5 p-4 text-left"
               >
                 <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">
+                  <span className="rounded-md bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">
                     {state.flashcards.length.toLocaleString()} Cards
                   </span>
                   <ArrowUpRight className="h-4 w-4 text-[var(--ink-3)] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[var(--accent)]" />
@@ -513,7 +518,7 @@ export function App() {
                 className="glass glass-interactive group flex w-full flex-col justify-between gap-2.5 p-4 text-left"
               >
                 <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">
+                  <span className="rounded-md bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">
                     {state.drafts.length} Drafts
                   </span>
                   <ArrowUpRight className="h-4 w-4 text-[var(--ink-3)] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[var(--accent)]" />
@@ -534,7 +539,7 @@ export function App() {
                 className="glass glass-interactive group flex w-full flex-col justify-between gap-2.5 p-4 text-left"
               >
                 <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">
+                  <span className="rounded-md bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">
                     4 Sections
                   </span>
                   <ArrowUpRight className="h-4 w-4 text-[var(--ink-3)] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[var(--accent)]" />
@@ -553,7 +558,7 @@ export function App() {
                 className="glass glass-interactive group flex w-full flex-col justify-between gap-2.5 p-4 text-left"
               >
                 <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">
+                  <span className="rounded-md bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">
                     {state.mockSessions.length} Mocks
                   </span>
                   <ArrowUpRight className="h-4 w-4 text-[var(--ink-3)] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-[var(--accent)]" />
@@ -615,8 +620,13 @@ export function App() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setActiveModal(null)}
-            className="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-4 backdrop-blur-2xl"
+            onClick={() => {
+              setQuizFullscreen(false);
+              setActiveModal(null);
+            }}
+            className={`fixed inset-0 z-[90] flex items-center justify-center bg-black/55 backdrop-blur-2xl ${
+              activeModal === 'quiz' && quizFullscreen ? 'p-0' : 'p-4'
+            }`}
           >
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 12 }}
@@ -624,17 +634,26 @@ export function App() {
               exit={{ opacity: 0, scale: 0.95, y: 12 }}
               transition={{ type: 'spring', stiffness: 360, damping: 28 }}
               onClick={(e) => e.stopPropagation()}
-              className="glass max-h-[88vh] w-full max-w-[700px] overflow-y-auto p-6"
+              className={`glass overflow-y-auto ${
+                activeModal === 'quiz' && quizFullscreen
+                  ? 'h-screen max-h-screen w-screen max-w-none !rounded-none border-0 p-5 sm:p-8'
+                  : 'max-h-[88vh] w-full max-w-[720px] p-6'
+              }`}
             >
               {activeModal === 'quiz' && (
                 <FlashcardsWorkspace
                   cards={state.flashcards}
                   defaultMode={state.settings.mode}
+                  isFullscreen={quizFullscreen}
+                  onToggleFullscreen={() => setQuizFullscreen((f) => !f)}
                   onUpsert={store.upsertFlashcard}
                   onDelete={store.deleteFlashcard}
                   onRecordResult={store.recordFlashcardResult}
                   onBulkImport={store.bulkImportFlashcards}
-                  onClose={() => setActiveModal(null)}
+                  onClose={() => {
+                    setQuizFullscreen(false);
+                    setActiveModal(null);
+                  }}
                 />
               )}
 

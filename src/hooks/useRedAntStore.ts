@@ -1165,11 +1165,13 @@ export function useRedAntStore(onToast: (msg: string, tone?: 'default' | 'alert'
       const target = prev.flashcards.find((c) => c.id === id);
       if (!target) return;
       const now = new Date().toISOString();
+      const weeklyCooldownMs = 7 * 24 * 60 * 60 * 1000;
       const updated: FlashcardItem = {
         ...target,
         weak: !isCorrect,
         review_count: (target.review_count || 0) + 1,
         last_reviewed_at: now,
+        next_review_at: isCorrect ? new Date(Date.now() + weeklyCooldownMs).toISOString() : null,
         updated_at: now,
       };
       const curJ = prev.journals[studyDateKey] || createEmptyJournal(studyDateKey);

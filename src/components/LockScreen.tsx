@@ -54,7 +54,7 @@ const BigTimerOrClockDisplay: React.FC<BigTimerOrClockDisplayProps> = ({
 
     return (
       <>
-        <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-[var(--border-outer)] bg-[var(--surface-sub)] px-3.5 py-1 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--accent)]">
+        <div className="mb-3 inline-flex items-center gap-2 rounded-lg border border-[var(--border-outer)] bg-[var(--surface-sub)] px-3.5 py-1 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--accent)]">
           <Timer className={`h-3.5 w-3.5 ${pomodoro.running ? 'animate-pulse' : ''}`} />
           <span>{pomodoro.label}</span>
           <span className="opacity-45">·</span>
@@ -302,7 +302,7 @@ export const PureClockFullscreen: React.FC<PureClockFullscreenProps> = ({
               <button
                 type="button"
                 onClick={() => setNote('')}
-                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] transition-colors hover:text-[var(--ink)]"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)] transition-colors hover:text-[var(--ink)]"
                 title="Clear note"
               >
                 <X className="h-3 w-3" />

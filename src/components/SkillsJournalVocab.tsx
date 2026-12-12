@@ -1,7 +1,24 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AlertCircle, Check, ChevronDown, ChevronUp, Pencil, Plus, Sparkles, Trash2, X } from 'lucide-react';
-import { findDuplicateCard, formatFullWord } from '../lib/flashcardUtils';
+import {
+  AlertCircle,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Layers,
+  Pencil,
+  Plus,
+  Sparkles,
+  Trash2,
+  Volume2,
+  X,
+} from 'lucide-react';
+import {
+  findDuplicateCard,
+  formatFullWord,
+  getHourlyWordPair,
+  getRevisitQueueCards,
+} from '../lib/flashcardUtils';
 import type {
   DailyJournalLog,
   FlashcardItem,
@@ -291,6 +308,16 @@ interface VocabWidgetProps {
   ) => void;
   onPushToFlashcard: (entry: VocabEntry) => void;
   onDelete: (id: string) => void;
+  onOpenFlashcards: () => void;
+}
+
+function speakWord(text: string, lang: 'en' | 'de') {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = lang === 'de' ? 'de-DE' : 'en-GB';
+  utter.rate = 0.94;
+  window.speechSynthesis.speak(utter);
 }
 
 export const VocabWidget: React.FC<VocabWidgetProps> = ({
@@ -304,6 +331,7 @@ export const VocabWidget: React.FC<VocabWidgetProps> = ({
   onUpsert,
   onPushToFlashcard,
   onDelete,
+  onOpenFlashcards,
 }) => {
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
@@ -311,6 +339,16 @@ export const VocabWidget: React.FC<VocabWidgetProps> = ({
   const [meaning, setMeaning] = useState('');
   const [sentence, setSentence] = useState('');
   const [lang, setLang] = useState<'en' | 'de'>(mode === 'en' ? 'en' : 'de');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const hourlyPair = useMemo(() => getHourlyWordPair(flashcards, nowMs), [flashcards, nowMs]);
+  const revisitCount = useMemo(() => getRevisitQueueCards(flashcards).length, [flashcards]);
+  const minsLeft = 60 - Math.floor((nowMs % 3600_000) / 60_000);
 
   const visible = entries.filter((v) => mode === 'en-de' || v.lang === mode);
   const dictMatch = useMemo(
@@ -324,7 +362,7 @@ export const VocabWidget: React.FC<VocabWidgetProps> = ({
     setMeaning('');
     setSentence('');
     setLang(mode === 'en' ? 'en' : 'de');
-    setFormOpen(true);
+    setFormOpen((o) => !o);
   };
 
   const openEdit = (v: VocabEntry) => {
@@ -354,16 +392,17 @@ export const VocabWidget: React.FC<VocabWidgetProps> = ({
   return (
     <section className={`glass glass-interactive p-5 ${editMode ? 'widget-jiggle' : ''}`}>
       <div className="mb-3.5 flex items-center justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <h2 className="font-display text-[17px] font-bold tracking-tight">
-            Daily Vocab &amp; Sentences
+            Daily Vocab &amp; Flashcards
           </h2>
           <p className="text-[11px] text-[var(--ink-3)]">
-            Log words, meanings &amp; your own sentences
+            Hourly EN + DE · next in {minsLeft}m
+            {revisitCount > 0 ? ` · ${revisitCount} Revisit QB` : ''}
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           {editMode ? (
             <>
               <button type="button" onClick={onCycleSize} className="chip-btn px-2 py-1 text-[10px]">
@@ -377,16 +416,65 @@ export const VocabWidget: React.FC<VocabWidgetProps> = ({
               </button>
             </>
           ) : (
-            <button
-              type="button"
-              onClick={openNew}
-              className="chip-btn accent px-2.5 py-1 text-[11px]"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Word</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={openNew}
+                className="chip-btn px-2 py-1.5"
+                title="Add word / flashcard"
+                aria-label="Add word or flashcard"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={onOpenFlashcards}
+                className="chip-btn accent px-3 py-1.5 text-[11px] font-semibold"
+              >
+                <Layers className="h-3.5 w-3.5" />
+                <span>Flashcards</span>
+              </button>
+            </>
           )}
         </div>
+      </div>
+
+      {/* Hourly Rotated Pair: English then Deutsch stacked one below another */}
+      <div className="mb-3 space-y-2">
+        {[
+          { label: 'EN', card: hourlyPair.en },
+          { label: 'DE', card: hourlyPair.de },
+        ].map(({ label, card }) =>
+          card ? (
+            <div
+              key={`${label}-${card.id}`}
+              className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] px-3.5 py-2.5 transition-colors hover:border-[var(--accent)]/40"
+            >
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="lang-tag">{label}</span>
+                  {card.level && <span className="lang-tag">{card.level}</span>}
+                  {card.pos && (
+                    <span className="font-mono text-[10px] text-[var(--ink-3)]">{card.pos}</span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => speakWord(formatFullWord(card), card.lang)}
+                  className="rounded-md p-1 text-[var(--ink-3)] transition-colors hover:text-[var(--ink)]"
+                  title={`Listen (${label})`}
+                  aria-label={`Listen to ${label} hourly word`}
+                >
+                  <Volume2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="font-display text-[15px] font-bold leading-snug text-[var(--ink)]">
+                {formatFullWord(card)}
+              </div>
+              <div className="mt-0.5 text-xs leading-relaxed text-[var(--ink-2)]">{card.prompt}</div>
+            </div>
+          ) : null
+        )}
       </div>
 
       <AnimatePresence initial={false}>
@@ -395,7 +483,7 @@ export const VocabWidget: React.FC<VocabWidgetProps> = ({
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
-            className="mb-3 space-y-2 overflow-hidden rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3"
+            className="mb-3 space-y-2 overflow-hidden rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3"
           >
             <input
               type="text"
@@ -424,7 +512,7 @@ export const VocabWidget: React.FC<VocabWidgetProps> = ({
               rows={2}
               value={sentence}
               onChange={(e) => setSentence(e.target.value)}
-              placeholder="Write your own sentence using this word..."
+              placeholder="Optional hint or example sentence..."
               className="input-clean resize-none"
             />
             <div className="flex flex-wrap items-center gap-2">
@@ -442,7 +530,7 @@ export const VocabWidget: React.FC<VocabWidgetProps> = ({
                 className="chip-btn flex-1 justify-center py-2"
               >
                 <Check className="h-3.5 w-3.5" />
-                <span>Save</span>
+                <span>Save Note</span>
               </button>
               <button
                 type="button"
@@ -460,18 +548,17 @@ export const VocabWidget: React.FC<VocabWidgetProps> = ({
         )}
       </AnimatePresence>
 
-      <div
-        className={`flex flex-col gap-2 overflow-y-auto pr-0.5 ${
-          widgetSize === '1x1' ? 'max-h-[150px]' : widgetSize === '2x1' ? 'max-h-[220px]' : 'max-h-[320px]'
-        }`}
-      >
-        {visible.length === 0 ? (
-          <div className="py-3 text-center text-xs text-[var(--ink-3)]">
-            Clean slate. Tap <strong>+ Word</strong> to log today&apos;s words &amp; sentences.
+      {visible.length > 0 && (
+        <div
+          className={`flex flex-col gap-1.5 overflow-y-auto border-t border-[var(--border-outer)] pt-2.5 pr-0.5 ${
+            widgetSize === '1x1' ? 'max-h-[110px]' : widgetSize === '2x1' ? 'max-h-[160px]' : 'max-h-[240px]'
+          }`}
+        >
+          <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--ink-3)]">
+            Your Custom Notes ({visible.length})
           </div>
-        ) : (
-          visible.map((v) => (
-            <div key={v.id} className="item-row group flex-col items-stretch gap-1.5">
+          {visible.map((v) => (
+            <div key={v.id} className="item-row group flex-col items-stretch gap-1">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0 truncate">
                   <strong className="text-[var(--ink)]">{v.word}</strong>
@@ -490,7 +577,7 @@ export const VocabWidget: React.FC<VocabWidgetProps> = ({
                   <button
                     type="button"
                     onClick={() => openEdit(v)}
-                    className="rounded p-1 text-[var(--ink-3)] hover:text-[var(--ink)]"
+                    className="rounded-md p-1 text-[var(--ink-3)] hover:text-[var(--ink)]"
                     aria-label="Edit word"
                   >
                     <Pencil className="h-3 w-3" />
@@ -498,7 +585,7 @@ export const VocabWidget: React.FC<VocabWidgetProps> = ({
                   <button
                     type="button"
                     onClick={() => onDelete(v.id)}
-                    className="rounded p-1 text-[var(--ink-3)] hover:text-red-400"
+                    className="rounded-md p-1 text-[var(--ink-3)] hover:text-red-400"
                     aria-label="Delete word"
                   >
                     <Trash2 className="h-3 w-3" />
@@ -509,9 +596,9 @@ export const VocabWidget: React.FC<VocabWidgetProps> = ({
                 <div className="text-[11px] italic text-[var(--ink-2)]">&ldquo;{v.sentence}&rdquo;</div>
               )}
             </div>
-          ))
-        )}
-      </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 };

@@ -93,7 +93,7 @@ export const MockTimersModal: React.FC<MockTimersModalProps> = ({
       </div>
 
       {/* Active Countdown */}
-      <div className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-5 text-center">
+      <div className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-5 text-center">
         <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-[var(--accent)]">
           {selectedExam === 'ielts' ? 'IELTS Academic' : 'Goethe-Zertifikat A2'} ·{' '}
           {activeSection.name} ({activeSection.mins}m)
@@ -136,7 +136,7 @@ export const MockTimersModal: React.FC<MockTimersModalProps> = ({
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5">
+        <div className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5">
           <div className="mb-2 font-display text-sm font-bold">IELTS Academic</div>
           <div className="grid grid-cols-2 gap-1.5">
             {IELTS_SECTIONS.map((s) => (
@@ -155,7 +155,7 @@ export const MockTimersModal: React.FC<MockTimersModalProps> = ({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5">
+        <div className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5">
           <div className="mb-2 font-display text-sm font-bold">Goethe-Zertifikat A2</div>
           <div className="grid grid-cols-2 gap-1.5">
             {GOETHE_SECTIONS.map((s) => (
@@ -260,19 +260,19 @@ export const ActivityLogModal: React.FC<ActivityLogModalProps> = ({
 
       {/* Weekly Summary Numbers (No charts, clean numbers as specified) */}
       <div className="grid grid-cols-3 gap-2.5">
-        <div className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5 text-center">
+        <div className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5 text-center">
           <div className="font-mono text-2xl font-bold text-[var(--accent)]">
             {weeklySummary.hours}h
           </div>
           <div className="mt-0.5 text-[11px] text-[var(--ink-2)]">Week Hours</div>
         </div>
-        <div className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5 text-center">
+        <div className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5 text-center">
           <div className="font-mono text-2xl font-bold text-[var(--ink)]">
             {weeklySummary.flashcards}
           </div>
           <div className="mt-0.5 text-[11px] text-[var(--ink-2)]">Flashcards</div>
         </div>
-        <div className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5 text-center">
+        <div className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5 text-center">
           <div className="font-mono text-2xl font-bold text-[var(--ink)]">
             {weeklySummary.mocks}
           </div>
@@ -305,7 +305,7 @@ export const ActivityLogModal: React.FC<ActivityLogModalProps> = ({
             return (
               <div
                 key={j.log_date}
-                className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5"
+                className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
@@ -369,7 +369,7 @@ export const ActivityLogModal: React.FC<ActivityLogModalProps> = ({
             vocabEntries.map((v) => (
               <div
                 key={v.id}
-                className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3 text-xs"
+                className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3 text-xs"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div>
@@ -396,7 +396,7 @@ export const ActivityLogModal: React.FC<ActivityLogModalProps> = ({
             drafts.map((d) => (
               <div
                 key={d.id}
-                className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3 text-xs"
+                className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3 text-xs"
               >
                 <div className="flex items-center justify-between gap-2">
                   <strong className="text-[var(--ink)]">{d.title}</strong>
@@ -477,7 +477,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       </div>
 
       {/* Supabase Sync Indicator */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5 text-xs">
         <div className="flex items-center gap-2.5">
           <ShieldCheck
             className={`h-4 w-4 ${
@@ -507,7 +507,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       </div>
 
       {/* Night Wrap-Up & Streak */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5">
         <div className="flex items-center gap-2.5">
           <Flame className="h-5 w-5 text-orange-500" />
           <div>
@@ -526,7 +526,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       </div>
 
       {/* Daily Minute Goals */}
-      <div className="space-y-2 rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5">
+      <div className="space-y-2 rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5">
         <div className="text-xs font-semibold">Daily Minute Goals per Skill</div>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           {(['reading', 'writing', 'listening', 'speaking'] as const).map((k) => (
@@ -553,7 +553,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       </div>
 
       {/* Optional Idle Lock Screen Timeout */}
-      <div className="flex items-center justify-between rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5 text-xs">
+      <div className="flex items-center justify-between rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5 text-xs">
         <div>
           <div className="font-semibold">Auto Lock Screen Idle Timeout</div>
           <div className="text-[11px] text-[var(--ink-3)]">

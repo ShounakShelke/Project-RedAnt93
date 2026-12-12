@@ -491,6 +491,59 @@ function shuffle<T>(arr: T[]): T[] {
   return copy;
 }
 
+/**
+ * True when a mastered card is within its 7-day ("once a week") review cooldown.
+ */
+export function isCardInWeeklyCooldown(card: FlashcardItem, nowMs = Date.now()): boolean {
+  if (card.weak) return false;
+  const nextIso = card.next_review_at;
+  if (nextIso) {
+    const nextMs = Date.parse(nextIso);
+    if (!Number.isNaN(nextMs)) return nextMs > nowMs;
+  }
+  if (card.last_reviewed_at) {
+    const lastMs = Date.parse(card.last_reviewed_at);
+    if (!Number.isNaN(lastMs)) {
+      return lastMs + 7 * 24 * 60 * 60 * 1000 > nowMs;
+    }
+  }
+  return false;
+}
+
+/**
+ * Persistent Revisit QB ("revisit wala qb"): words missed or skipped and queued to return.
+ */
+export function getRevisitQueueCards(cards: FlashcardItem[]): FlashcardItem[] {
+  return cards.filter((c) => c.weak && c.review_count > 0);
+}
+
+/**
+ * Deterministically selects 1 English and 1 Deutsch word for the current UTC hour so
+ * every device synced with Supabase displays the exact same hourly wordbank pair.
+ */
+export function getHourlyWordPair(
+  cards: FlashcardItem[],
+  nowMs = Date.now()
+): { en: FlashcardItem | null; de: FlashcardItem | null; hourSlot: number } {
+  const hourSlot = Math.floor(nowMs / 3600_000);
+  const pool = cards.length > 0 ? cards : MASTER_DECK_CARDS;
+
+  const pickByLang = (lang: 'en' | 'de', primeStride: number): FlashcardItem | null => {
+    const filtered = pool
+      .filter((c) => c.lang === lang)
+      .sort((a, b) => (a.code || a.id).localeCompare(b.code || b.id));
+    if (filtered.length === 0) return null;
+    const idx = ((hourSlot * primeStride) % filtered.length + filtered.length) % filtered.length;
+    return filtered[idx];
+  };
+
+  return {
+    en: pickByLang('en', 131),
+    de: pickByLang('de', 173),
+    hourSlot,
+  };
+}
+
 export function buildStudyDeck(
   cards: FlashcardItem[],
   opts: {
@@ -500,37 +553,48 @@ export function buildStudyDeck(
     count: number;
   }
 ): FlashcardItem[] {
+  const nowMs = Date.now();
   let pool = cards.filter((c) => opts.langFilter === 'en-de' || c.lang === opts.langFilter);
 
   if (opts.focus === 'custom') {
     pool = pool.filter((c) => !c.is_base);
   } else if (opts.focus === 'weak') {
-    pool = pool.filter((c) => c.weak);
+    const revisit = pool.filter((c) => c.weak && c.review_count > 0);
+    pool = revisit.length > 0 ? revisit : pool.filter((c) => c.weak);
   } else if (opts.focus === 'level' && opts.levelFilter !== 'ALL') {
     pool = pool.filter((c) => (c.level || '') === opts.levelFilter);
   }
 
   if (pool.length === 0) return [];
+
+  // Respect 7-day weekly interval for mastered cards unless user explicitly drills custom list or nothing else is due
+  if (opts.focus !== 'custom') {
+    const duePool = pool.filter((c) => !isCardInWeeklyCooldown(c, nowMs));
+    if (duePool.length > 0) {
+      pool = duePool;
+    }
+  }
+
   const target = Math.min(opts.count, pool.length);
 
   if (opts.focus !== 'smart') {
-    const reviewedWeak = shuffle(pool.filter((c) => c.weak && c.review_count > 0));
-    const unseenOrRest = shuffle(pool.filter((c) => !(c.weak && c.review_count > 0)));
-    return shuffle([...reviewedWeak, ...unseenOrRest].slice(0, target));
+    const revisitQB = shuffle(pool.filter((c) => c.weak && c.review_count > 0));
+    const rest = shuffle(pool.filter((c) => !(c.weak && c.review_count > 0)));
+    return shuffle([...revisitQB, ...rest].slice(0, target));
   }
 
-  // Smart weighted mix: 50% active weak (previously missed), 35% unseen base/weak, 15% mastered review
-  const activeMissed = shuffle(pool.filter((c) => c.weak && c.review_count > 0));
-  const freshWeak = shuffle(pool.filter((c) => c.weak && c.review_count === 0));
-  const mastered = shuffle(pool.filter((c) => !c.weak));
+  // Smart weighted mix: prioritize Revisit QB (missed/skipped) -> fresh words -> overdue weekly reviews
+  const revisitQB = shuffle(pool.filter((c) => c.weak && c.review_count > 0));
+  const freshDue = shuffle(pool.filter((c) => c.weak && c.review_count === 0));
+  const weeklyDue = shuffle(pool.filter((c) => !c.weak));
 
   const picked: FlashcardItem[] = [];
-  const missedQuota = Math.round(target * 0.5);
-  const freshQuota = Math.round(target * 0.35);
+  const revisitQuota = Math.min(revisitQB.length, Math.round(target * 0.5));
+  const freshQuota = Math.round((target - revisitQuota) * 0.8);
 
-  picked.push(...activeMissed.slice(0, missedQuota));
-  picked.push(...freshWeak.slice(0, freshQuota));
-  picked.push(...mastered.slice(0, target - picked.length));
+  picked.push(...revisitQB.slice(0, revisitQuota));
+  picked.push(...freshDue.slice(0, freshQuota));
+  picked.push(...weeklyDue.slice(0, target - picked.length));
 
   if (picked.length < target) {
     const used = new Set(picked.map((c) => c.id));

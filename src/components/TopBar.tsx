@@ -61,7 +61,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             whileHover={{ scale: 1.08, rotate: -5 }}
             whileTap={{ scale: 0.94 }}
             transition={{ type: 'spring', stiffness: 420, damping: 20 }}
-            className="grid h-8 w-8 place-items-center rounded-full border border-red-500/35 bg-[#0a0a0c] shadow-[0_4px_18px_rgba(225,29,72,0.3)]"
+            className="grid h-8 w-8 place-items-center rounded-lg border border-red-500/35 bg-[#0a0a0c] shadow-[0_4px_18px_rgba(225,29,72,0.3)]"
           >
             <RedAntLogo size={18} />
           </motion.div>
@@ -72,7 +72,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             {!isOnline ? (
               <span
                 title={`Offline (${queuedCount} queued)`}
-                className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-400"
+                className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-400"
               >
                 <WifiOff className="h-3 w-3" />
                 {queuedCount > 0 ? queuedCount : 'Offline'}
@@ -80,7 +80,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             ) : syncing ? (
               <span
                 title="Syncing with Supabase"
-                className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-400"
+                className="inline-flex items-center gap-1 rounded-md bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-400"
               >
                 <RefreshCw className="h-2.5 w-2.5 animate-spin" />
                 Sync
@@ -88,9 +88,9 @@ export const TopBar: React.FC<TopBarProps> = ({
             ) : realtimeStatus === 'live' ? (
               <span
                 title="Realtime cloud sync active across devices"
-                className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-400"
+                className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-400"
               >
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+                <span className="h-1.5 w-1.5 rounded-sm bg-emerald-400 shadow-[0_0_8px_#34d399]" />
                 Live
               </span>
             ) : null}
@@ -114,7 +114,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   <motion.span
                     layoutId="topModePill"
                     transition={{ type: 'spring', stiffness: 460, damping: 34 }}
-                    className="absolute inset-0 -z-10 rounded-full bg-[var(--ink)] shadow-sm"
+                    className="absolute inset-0 -z-10 rounded-md bg-[var(--ink)] shadow-sm"
                   />
                 )}
                 {m.label}

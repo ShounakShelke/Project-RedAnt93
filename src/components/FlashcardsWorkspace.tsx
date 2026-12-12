@@ -4,14 +4,16 @@ import {
   BookOpen,
   Check,
   Download,
-  Eye,
   Headphones,
   Layers,
+  Maximize2,
+  Minimize2,
   Pencil,
   Play,
   Plus,
   RefreshCw,
   RotateCcw,
+  SkipForward,
   Sparkles,
   Trash2,
   Upload,
@@ -23,6 +25,8 @@ import {
   type DeckFocus,
   findDuplicateCard,
   formatFullWord,
+  getRevisitQueueCards,
+  isCardInWeeklyCooldown,
   judgeAnswer,
   type JudgeResult,
   type PracticeDirection,
@@ -32,6 +36,8 @@ import type { FlashcardItem, LangMode } from '../types';
 interface FlashcardsWorkspaceProps {
   cards: FlashcardItem[];
   defaultMode: LangMode;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
   onUpsert: (
     card: Omit<FlashcardItem, 'id' | 'created_at' | 'review_count' | 'weak'> & {
       id?: string;
@@ -63,6 +69,8 @@ function speakText(text: string, lang: 'en' | 'de', rate = 0.94) {
 export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
   cards,
   defaultMode,
+  isFullscreen = false,
+  onToggleFullscreen,
   onUpsert,
   onDelete,
   onRecordResult,
@@ -70,6 +78,7 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
   onClose,
 }) => {
   const [tab, setTab] = useState<'quiz' | 'manage' | 'import'>('quiz');
+  const [sessionStarted, setSessionStarted] = useState(false);
 
   // Manage / Add Form state
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
@@ -102,9 +111,11 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
   const [quizIdx, setQuizIdx] = useState(0);
   const [roundNum, setRoundNum] = useState(1);
   const [roundMissed, setRoundMissed] = useState<FlashcardItem[]>([]);
+  const [endRequeuedIds, setEndRequeuedIds] = useState<Set<string>>(() => new Set());
   const [quizInput, setQuizInput] = useState('');
   const [evalRes, setEvalRes] = useState<JudgeResult | null>(null);
   const [revealedWithoutSubmit, setRevealedWithoutSubmit] = useState(false);
+  const [wasSkipped, setWasSkipped] = useState(false);
   const [cardDecisionCorrect, setCardDecisionCorrect] = useState<boolean | null>(null);
   const [score, setScore] = useState({ correct: 0, total: 0 });
   const [roundFinished, setRoundFinished] = useState(false);
@@ -115,6 +126,11 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
   const quizInputRef = useRef<HTMLInputElement>(null);
 
   const weakCount = useMemo(() => cards.filter((c) => c.weak).length, [cards]);
+  const revisitQBCount = useMemo(() => getRevisitQueueCards(cards).length, [cards]);
+  const weeklyCooldownCount = useMemo(
+    () => cards.filter((c) => isCardInWeeklyCooldown(c)).length,
+    [cards]
+  );
   const masteredCount = cards.length - weakCount;
   const customCount = useMemo(() => cards.filter((c) => !c.is_base).length, [cards]);
 
@@ -190,23 +206,33 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
     setTab('manage');
   };
 
-  const startRoundWithDeck = (nextDeck: FlashcardItem[], nextRoundNumber: number, dirOverride?: PracticeDirection) => {
+  const startRoundWithDeck = (
+    nextDeck: FlashcardItem[],
+    nextRoundNumber: number,
+    dirOverride?: PracticeDirection,
+    enterPractice = true
+  ) => {
     const activeDir = dirOverride || direction;
     setDeck(nextDeck);
     setQuizIdx(0);
     setRoundNum(nextRoundNumber);
     setRoundMissed([]);
+    setEndRequeuedIds(new Set());
     setQuizInput('');
     setEvalRes(null);
     setRevealedWithoutSubmit(false);
+    setWasSkipped(false);
     setCardDecisionCorrect(null);
     setScore({ correct: 0, total: 0 });
     setRoundFinished(false);
+    if (enterPractice) setSessionStarted(true);
     setTab('quiz');
-    if (nextDeck[0] && activeDir === 'dictation') {
+    if (enterPractice && nextDeck[0] && activeDir === 'dictation') {
       setTimeout(() => speakCardAudio(nextDeck[0]), 180);
     }
-    setTimeout(() => quizInputRef.current?.focus(), 80);
+    if (enterPractice) {
+      setTimeout(() => quizInputRef.current?.focus(), 80);
+    }
   };
 
   const beginFreshSession = (opts?: {
@@ -215,6 +241,7 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
     levelFilter?: string;
     count?: 10 | 15 | 20 | 30;
     direction?: PracticeDirection;
+    startImmediately?: boolean;
   }) => {
     const lf = opts?.langFilter ?? quizFilter;
     const fc = opts?.focus ?? focus;
@@ -228,14 +255,13 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
       levelFilter: lv,
       count: ct,
     });
-    startRoundWithDeck(generated, 1, dr);
+    startRoundWithDeck(generated, 1, dr, opts?.startImmediately ?? true);
   };
 
   const startNextMissedRound = () => {
     if (roundMissed.length === 0) return;
-    // Re-shuffle missed cards for the follow-up round
     const reshuffled = [...roundMissed].sort(() => Math.random() - 0.5);
-    startRoundWithDeck(reshuffled, roundNum + 1);
+    startRoundWithDeck(reshuffled, roundNum + 1, undefined, true);
   };
 
   const recordOutcome = (card: FlashcardItem, isCorrect: boolean, alreadyCounted: boolean) => {
@@ -263,16 +289,26 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
     const card = deck[quizIdx];
     if (!card || evalRes || revealedWithoutSubmit) return;
     const res = judgeAnswer(card, quizInput, direction);
+    setWasSkipped(false);
     setEvalRes(res);
     recordOutcome(card, res.correct, false);
   };
 
-  const handleFlipReveal = () => {
+  const handleSkipCard = () => {
     const card = deck[quizIdx];
     if (!card || evalRes || revealedWithoutSubmit) return;
     setRevealedWithoutSubmit(true);
-    // Default when flipping without typing: mark for practice unless user taps "Got It"
+    setWasSkipped(true);
     recordOutcome(card, false, false);
+    // Duolingo-style: reveal answer and push skipped card to the end of today's list (once per card) + Revisit QB
+    if (!endRequeuedIds.has(card.id)) {
+      setEndRequeuedIds((prev) => {
+        const next = new Set(prev);
+        next.add(card.id);
+        return next;
+      });
+      setDeck((prev) => [...prev, card]);
+    }
   };
 
   const nextQuizCard = () => {
@@ -282,6 +318,7 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
       setQuizInput('');
       setEvalRes(null);
       setRevealedWithoutSubmit(false);
+      setWasSkipped(false);
       setCardDecisionCorrect(null);
       if (direction === 'dictation' && deck[nextIdx]) {
         setTimeout(() => speakCardAudio(deck[nextIdx]), 160);
@@ -388,7 +425,7 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
   const progressPct = deck.length ? Math.round(((quizIdx + (isRevealed ? 1 : 0)) / deck.length) * 100) : 0;
 
   return (
-    <div className="space-y-4">
+    <div className={isFullscreen ? 'mx-auto flex min-h-full max-w-[820px] flex-col justify-between space-y-4' : 'space-y-4'}>
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -396,12 +433,23 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
             Notebook Flashcards ({cards.length.toLocaleString()})
           </h2>
           <p className="text-xs text-[var(--ink-2)]">
-            {weakCount.toLocaleString()} Active/Weak · {masteredCount.toLocaleString()} Mastered ·{' '}
-            {customCount} Custom
+            {revisitQBCount} Revisit QB · {weeklyCooldownCount} Weekly Mastered · {customCount} Custom
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              resetForm();
+              setTab('manage');
+            }}
+            className="chip-btn px-2.5 py-1.5"
+            title="Quick Add Flashcard"
+            aria-label="Add flashcard"
+          >
+            <Plus className="h-3.5 w-3.5" />
+          </button>
           <div className="seg">
             <button
               type="button"
@@ -425,24 +473,35 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
               CSV / JSON
             </button>
           </div>
-          <button type="button" onClick={onClose} className="chip-btn px-2.5 py-1.5">
+          {onToggleFullscreen && (
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              className="chip-btn px-2.5 py-1.5"
+              title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Practice'}
+              aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+            >
+              {isFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+            </button>
+          )}
+          <button type="button" onClick={onClose} className="chip-btn px-2.5 py-1.5" aria-label="Close">
             <X className="h-4 w-4" />
           </button>
         </div>
       </div>
 
-      {/* TAB 1: GEMINI NOTEBOOK FLASHCARD + SELF-ANSWER JUDGE + NEXT-ROUND LOOP */}
+      {/* TAB 1: LAUNCH SCREEN (WHITE START BUTTON) OR DUOLINGO/NOTEBOOK PRACTICE */}
       {tab === 'quiz' && (
         <div className="space-y-3.5">
           {/* Compact Session Builder Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-2.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <select
                 value={quizFilter}
                 onChange={(e) => {
                   const val = e.target.value as QuizLangFilter;
                   setQuizFilter(val);
-                  beginFreshSession({ langFilter: val });
+                  beginFreshSession({ langFilter: val, startImmediately: sessionStarted });
                 }}
                 className="input-clean w-auto py-1.5 text-xs"
               >
@@ -456,7 +515,7 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
                 onChange={(e) => {
                   const val = e.target.value as PracticeDirection;
                   setDirection(val);
-                  beginFreshSession({ direction: val });
+                  beginFreshSession({ direction: val, startImmediately: sessionStarted });
                 }}
                 className="input-clean w-auto py-1.5 text-xs"
               >
@@ -470,12 +529,12 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
                 onChange={(e) => {
                   const val = e.target.value as DeckFocus;
                   setFocus(val);
-                  beginFreshSession({ focus: val });
+                  beginFreshSession({ focus: val, startImmediately: sessionStarted });
                 }}
                 className="input-clean w-auto py-1.5 text-xs"
               >
-                <option value="smart">Smart Mix (SRS)</option>
-                <option value="weak">Weak Bank Only</option>
+                <option value="smart">Smart Mix (Due + Revisit QB)</option>
+                <option value="weak">Revisit QB ({revisitQBCount})</option>
                 <option value="level">By Level</option>
                 <option value="custom">Custom Words</option>
               </select>
@@ -486,7 +545,7 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
                   onChange={(e) => {
                     const val = e.target.value;
                     setLevelFilter(val);
-                    beginFreshSession({ levelFilter: val });
+                    beginFreshSession({ levelFilter: val, startImmediately: sessionStarted });
                   }}
                   className="input-clean w-auto py-1.5 text-xs"
                 >
@@ -503,7 +562,7 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
                 onChange={(e) => {
                   const val = Number(e.target.value) as 10 | 15 | 20 | 30;
                   setQuizCount(val);
-                  beginFreshSession({ count: val });
+                  beginFreshSession({ count: val, startImmediately: sessionStarted });
                 }}
                 className="input-clean w-auto py-1.5 text-xs"
               >
@@ -514,19 +573,89 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
               </select>
             </div>
 
-            <button
-              type="button"
-              onClick={() => beginFreshSession()}
-              className="chip-btn accent px-3 py-1.5 text-xs"
-              title="Generate a new shuffled study set"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>New Set</span>
-            </button>
+            {sessionStarted && (
+              <button
+                type="button"
+                onClick={() => beginFreshSession({ startImmediately: true })}
+                className="chip-btn accent px-3 py-1.5 text-xs"
+                title="Generate a new shuffled study set"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>New Set</span>
+              </button>
+            )}
           </div>
 
-          {deck.length === 0 ? (
-            <div className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-8 text-center">
+          {!sessionStarted ? (
+            /* Launch Screen with White Start Button & + Add Sign */
+            <div className="space-y-5 rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-6 text-center sm:p-8">
+              <div className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-soft)] px-3 py-1 font-mono text-[11px] font-semibold text-[var(--accent)]">
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>Ready · {deck.length} Cards Queued</span>
+              </div>
+
+              <div className="space-y-1">
+                <h3 className="font-display text-2xl font-bold tracking-tight text-[var(--ink)]">
+                  Gemini Notebook × Duolingo Session
+                </h3>
+                <p className="mx-auto max-w-md text-xs leading-relaxed text-[var(--ink-2)]">
+                  Right answers schedule once a week (7d). Wrong answers go to the Revisit QB for
+                  the next round. Skip reveals the answer and replays it at the end of today&apos;s
+                  list.
+                </p>
+              </div>
+
+              <div className="mx-auto grid max-w-lg grid-cols-3 gap-2.5 text-left">
+                <div className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface)] p-3">
+                  <div className="font-mono text-[10px] uppercase text-[var(--ink-3)]">
+                    Revisit QB
+                  </div>
+                  <div className="mt-0.5 font-mono text-lg font-bold text-amber-400">
+                    {revisitQBCount}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface)] p-3">
+                  <div className="font-mono text-[10px] uppercase text-[var(--ink-3)]">
+                    7d Mastered
+                  </div>
+                  <div className="mt-0.5 font-mono text-lg font-bold text-emerald-400">
+                    {weeklyCooldownCount}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface)] p-3">
+                  <div className="font-mono text-[10px] uppercase text-[var(--ink-3)]">
+                    Total Bank
+                  </div>
+                  <div className="mt-0.5 font-mono text-lg font-bold text-[var(--ink)]">
+                    {cards.length.toLocaleString()}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetForm();
+                    setTab('manage');
+                  }}
+                  className="chip-btn px-4 py-3 text-xs font-semibold"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>Add Flashcard</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => beginFreshSession({ startImmediately: true })}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-black/15 bg-white px-7 py-3 text-sm font-bold text-[#09090b] shadow-[0_10px_28px_rgba(255,255,255,0.2)] transition-transform hover:-translate-y-0.5 hover:bg-zinc-100 active:scale-[0.98]"
+                >
+                  <Play className="h-4 w-4 fill-current" />
+                  <span>Start</span>
+                </button>
+              </div>
+            </div>
+          ) : deck.length === 0 ? (
+            <div className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-8 text-center">
               <p className="text-sm text-[var(--ink-2)]">
                 No cards match this filter ({quizFilter === 'en-de' ? 'General' : quizFilter.toUpperCase()} · {focus}).
               </p>
@@ -535,7 +664,7 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
                 onClick={() => {
                   setFocus('smart');
                   setLevelFilter('ALL');
-                  beginFreshSession({ focus: 'smart', levelFilter: 'ALL' });
+                  beginFreshSession({ focus: 'smart', levelFilter: 'ALL', startImmediately: true });
                 }}
                 className="chip-btn accent mt-4 px-4 py-2"
               >
@@ -543,8 +672,8 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
               </button>
             </div>
           ) : roundFinished ? (
-            <div className="space-y-4 rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-6 text-center">
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 py-1 font-mono text-[11px] font-semibold text-[var(--accent)]">
+            <div className="space-y-4 rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-6 text-center">
+              <div className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-soft)] px-3 py-1 font-mono text-[11px] font-semibold text-[var(--accent)]">
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>Round {roundNum} Complete</span>
               </div>
@@ -556,8 +685,8 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
               {roundMissed.length > 0 ? (
                 <>
                   <p className="text-xs text-[var(--ink-2)]">
-                    <strong>{roundMissed.length}</strong> word{roundMissed.length > 1 ? 's' : ''} queued
-                    for <strong>Round {roundNum + 1}</strong> so you master them before moving on:
+                    <strong>{roundMissed.length}</strong> word{roundMissed.length > 1 ? 's' : ''} in
+                    your <strong>Revisit QB</strong> — ready for <strong>Round {roundNum + 1}</strong>:
                   </p>
                   <div className="mx-auto max-h-40 max-w-lg space-y-1.5 overflow-y-auto text-left">
                     {roundMissed.map((m) => (
@@ -575,12 +704,12 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
                     >
                       <Play className="h-3.5 w-3.5" />
                       <span>
-                        Start Round {roundNum + 1} (Re-ask {roundMissed.length} Missed)
+                        Start Round {roundNum + 1} (Re-ask {roundMissed.length} Missed/Skipped)
                       </span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => beginFreshSession()}
+                      onClick={() => beginFreshSession({ startImmediately: true })}
                       className="chip-btn px-4 py-2.5 text-xs"
                     >
                       <RotateCcw className="h-3.5 w-3.5" />
@@ -591,12 +720,12 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
               ) : (
                 <>
                   <p className="text-xs text-emerald-400">
-                    All words in this set mastered! Weak bank updated in Supabase.
+                    All words mastered! Scheduled for once-a-week (7-day) review in Supabase.
                   </p>
                   <div className="flex flex-wrap justify-center gap-2 pt-2">
                     <button
                       type="button"
-                      onClick={() => beginFreshSession()}
+                      onClick={() => beginFreshSession({ startImmediately: true })}
                       className="chip-btn accent px-5 py-2.5 text-xs font-semibold"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
@@ -615,27 +744,31 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
               )}
             </div>
           ) : activeCard ? (
-            <div className="space-y-3.5 rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-5">
-              {/* Notebook Card Top Bar */}
+            <div className="space-y-4 rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-5">
+              {/* Top Meta & Progress */}
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
+                      className={`rounded-md px-2.5 py-0.5 font-mono text-[10px] font-semibold ${
                         roundNum > 1
                           ? 'bg-amber-500/20 text-amber-300'
                           : 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       }`}
                     >
-                      {roundNum > 1 ? `ROUND ${roundNum} · RE-PRACTICE` : `ROUND 1`}
+                      {roundNum > 1 ? `ROUND ${roundNum} · REVISIT` : `ROUND 1`}
                     </span>
                     <span className="font-mono text-[11px] text-[var(--ink-2)]">
                       {quizIdx + 1} / {deck.length}
                     </span>
                     {activeCard.code && <span className="lang-tag">{activeCard.code}</span>}
                     {activeCard.level && <span className="lang-tag">{activeCard.level}</span>}
-                    {activeCard.pos && <span className="lang-tag">{activeCard.pos}</span>}
                     <span className="lang-tag uppercase">{activeCard.lang}</span>
+                    {roundMissed.length > 0 && (
+                      <span className="rounded-md bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] text-amber-400">
+                        Revisit QB: {roundMissed.length}
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-1.5">
@@ -662,23 +795,28 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
                   </div>
                 </div>
 
-                {/* Progress Strip */}
                 <div className="bar-track h-1.5">
                   <div className="bar-fill" style={{ width: `${progressPct}%` }} />
                 </div>
               </div>
 
-              {/* Notebook Card Prompt Surface */}
-              <div className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface)] p-5">
+              {/* ---------------- TOP BOX: WORD + HINT ---------------- */}
+              <div className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface)] p-6 text-center">
                 {direction === 'dictation' && !isRevealed ? (
-                  <div className="space-y-2 py-2 text-center">
+                  <div className="space-y-2 py-2">
                     <div className="font-display text-lg font-semibold text-[var(--ink)]">
                       Listen &amp; Type What You Hear
                     </div>
                     <p className="text-xs text-[var(--ink-2)]">
-                      {activeCard.lang === 'de'
-                        ? 'Include der / die / das for German nouns'
-                        : 'Type the English word you hear'}
+                      (Hint:{' '}
+                      {[
+                        activeCard.pos,
+                        activeCard.level,
+                        activeCard.lang === 'de' ? 'Include der / die / das' : 'English spelling',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      )
                     </p>
                     <button
                       type="button"
@@ -686,42 +824,53 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
                       className="chip-btn accent mx-auto mt-2 px-4 py-2 text-xs"
                     >
                       <Volume2 className="h-4 w-4" />
-                      <span>Play Pronunciation</span>
+                      <span>Play Audio</span>
                     </button>
                   </div>
                 ) : direction === 'word-to-meaning' ? (
                   <div className="space-y-1.5">
-                    <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-3)]">
-                      What does this {activeCard.lang === 'de' ? 'German' : 'English'} word mean?
-                    </div>
                     <div className="font-display text-2xl font-bold text-[var(--ink)] sm:text-3xl">
                       {formatFullWord(activeCard)}
                     </div>
-                    {activeCard.plural_form && (
-                      <div className="font-mono text-xs text-[var(--ink-2)]">
-                        Forms: {activeCard.plural_form}
-                      </div>
-                    )}
+                    <div className="text-xs text-[var(--ink-2)]">
+                      (
+                      {[
+                        activeCard.pos && `POS: ${activeCard.pos}`,
+                        activeCard.plural_form && `Forms: ${activeCard.plural_form}`,
+                        activeCard.sentence && `Context: "${activeCard.sentence}"`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ') ||
+                        `Hint: Type ${activeCard.lang === 'de' ? 'English' : 'English'} meaning in your own words`}
+                      )
+                    </div>
                   </div>
                 ) : (
                   <div className="space-y-1.5">
-                    <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--ink-3)]">
-                      Recall the {activeCard.lang === 'de' ? 'German word (+ Artikel)' : 'English word'}
-                    </div>
                     <div className="font-display text-xl font-bold leading-snug text-[var(--ink)] sm:text-2xl">
                       {activeCard.prompt}
                     </div>
-                    {activeCard.sentence && (
-                      <p className="pt-1 text-xs italic text-[var(--ink-3)]">
-                        Context: &ldquo;{activeCard.sentence}&rdquo;
-                      </p>
-                    )}
+                    <div className="text-xs text-[var(--ink-2)]">
+                      (Hint:{' '}
+                      {[
+                        activeCard.lang === 'de' ? 'Deutsch (+ der/die/das)' : 'English word',
+                        activeCard.pos,
+                        activeCard.level,
+                        activeCard.sentence && `"${activeCard.sentence}"`,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                      )
+                    </div>
                   </div>
                 )}
               </div>
 
-              {/* Self-Answer Input */}
-              <div className="space-y-2">
+              {/* ---------------- MIDDLE BOX: THEME-ADAPTABLE LIQUID GLASS ANSWER SPACE ---------------- */}
+              <div className="glass rounded-xl p-4 transition-colors focus-within:border-[var(--accent)]">
+                <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+                  Your Answer
+                </label>
                 <input
                   ref={quizInputRef}
                   type="text"
@@ -736,18 +885,17 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
                   }}
                   placeholder={
                     direction === 'word-to-meaning'
-                      ? 'Type meaning in your own words (e.g. leave behind / departure)...'
+                      ? 'Type meaning in your own words...'
                       : activeCard.lang === 'de'
-                        ? 'Type German answer (e.g. der Tisch / abfahren)...'
+                        ? 'Type German word (e.g. der Tisch / abfahren)...'
                         : 'Type English word...'
                   }
-                  className="input-clean font-mono"
+                  className="w-full bg-transparent font-mono text-base text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none sm:text-lg"
                   autoFocus
                 />
 
-                {/* One-click German Umlaut Bar */}
                 {activeCard.lang === 'de' && direction !== 'word-to-meaning' && !isRevealed && (
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="mt-3 flex flex-wrap gap-1.5 border-t border-[var(--border-outer)] pt-2.5">
                     {['ä', 'ö', 'ü', 'ß', 'Ä', 'Ö', 'Ü'].map((ch) => (
                       <button
                         key={ch}
@@ -765,7 +913,7 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
                 )}
               </div>
 
-              {/* Revealed Card Back + Judge Feedback */}
+              {/* ---------------- REVEALED VERDICT + NOTEBOOK BACK ---------------- */}
               {isRevealed && (
                 <div className="space-y-2.5">
                   <div
@@ -774,22 +922,27 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
                         ? evalRes?.caseWarning || evalRes?.closeMatch
                           ? 'border-amber-500/45 bg-amber-500/12 text-amber-300'
                           : 'border-emerald-500/45 bg-emerald-500/12 text-emerald-400'
-                        : 'border-red-500/45 bg-red-500/12 text-red-400'
+                        : wasSkipped
+                          ? 'border-amber-500/45 bg-amber-500/12 text-amber-300'
+                          : 'border-red-500/45 bg-red-500/12 text-red-400'
                     }`}
                   >
                     {evalRes
-                      ? evalRes.message
-                      : cardDecisionCorrect
-                        ? 'Marked as Known!'
-                        : 'Card flipped — queued for Next Round practice.'}
+                      ? cardDecisionCorrect
+                        ? `${evalRes.message} · Scheduled for 7-day weekly review.`
+                        : `${evalRes.message} · Saved to Revisit QB.`
+                      : wasSkipped
+                        ? 'Skipped — answer revealed & moved to end of today’s list + Revisit QB.'
+                        : cardDecisionCorrect
+                          ? 'Marked as Known! Scheduled for 7-day weekly review.'
+                          : 'Saved to Revisit QB for next round.'}
                   </div>
 
-                  {/* Full Card Back Breakdown (like Gemini Notebook answer side) */}
-                  <div className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface)] p-4 text-xs">
+                  <div className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface)] p-4 text-xs">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <div>
                         <span className="font-mono text-[10px] uppercase text-[var(--ink-3)]">
-                          Answer:{' '}
+                          Correct Answer:{' '}
                         </span>
                         <strong className="font-display text-base text-[var(--ink)]">
                           {formatFullWord(activeCard)}
@@ -824,77 +977,66 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
                 </div>
               )}
 
-              {/* Bottom Controls */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <div className="flex items-center gap-3 font-mono text-xs text-[var(--ink-2)]">
-                  <span>
-                    Score: {score.correct}/{score.total}
-                  </span>
-                  {roundMissed.length > 0 && (
-                    <span className="text-amber-400">
-                      Next Round Queue: {roundMissed.length}
-                    </span>
-                  )}
-                </div>
+              {/* ---------------- BOTTOM CORNERS: SKIP (LEFT) | CHECK / NEXT (RIGHT) ---------------- */}
+              <div className="flex items-center justify-between gap-3 pt-1">
+                {!isRevealed ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleSkipCard}
+                      className="chip-btn px-4 py-2.5 text-xs font-semibold"
+                      title="Reveal answer and move to end of today's list + Revisit QB"
+                    >
+                      <SkipForward className="h-3.5 w-3.5" />
+                      <span>Skip</span>
+                    </button>
 
-                <div className="flex flex-wrap gap-2">
-                  {!isRevealed ? (
-                    <>
+                    <button
+                      type="button"
+                      onClick={submitQuizAnswer}
+                      className="chip-btn accent px-5 py-2.5 text-xs font-semibold"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      <span>Check</span>
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    {cardDecisionCorrect ? (
                       <button
                         type="button"
-                        onClick={handleFlipReveal}
-                        className="chip-btn px-3 py-2 text-xs"
-                        title="Flip card to reveal answer and re-ask next round"
+                        onClick={() => recordOutcome(activeCard, false, true)}
+                        className="chip-btn px-3.5 py-2 text-xs text-amber-300"
                       >
-                        <Eye className="h-3.5 w-3.5" />
-                        <span>Flip / Reveal</span>
+                        <Layers className="h-3.5 w-3.5" />
+                        <span>Send to Revisit QB</span>
                       </button>
+                    ) : (
                       <button
                         type="button"
-                        onClick={submitQuizAnswer}
-                        className="chip-btn accent px-4 py-2 text-xs"
+                        onClick={() => recordOutcome(activeCard, true, true)}
+                        className="chip-btn px-3.5 py-2 text-xs text-emerald-400"
                       >
                         <Check className="h-3.5 w-3.5" />
-                        <span>Judge Answer</span>
+                        <span>I Knew It (7d Pass)</span>
                       </button>
-                    </>
-                  ) : (
-                    <>
-                      {cardDecisionCorrect ? (
-                        <button
-                          type="button"
-                          onClick={() => recordOutcome(activeCard, false, true)}
-                          className="chip-btn px-3 py-2 text-xs text-amber-300"
-                        >
-                          <Layers className="h-3.5 w-3.5" />
-                          <span>Re-ask Next Round</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => recordOutcome(activeCard, true, true)}
-                          className="chip-btn px-3 py-2 text-xs text-emerald-400"
-                        >
-                          <Check className="h-3.5 w-3.5" />
-                          <span>I Knew It (Pass)</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={nextQuizCard}
-                        className="chip-btn accent px-4 py-2 text-xs"
-                      >
-                        <span>
-                          {quizIdx + 1 < deck.length
-                            ? 'Next Card →'
-                            : roundMissed.length > 0
-                              ? `Review Round ${roundNum} →`
-                              : 'Finish Set →'}
-                        </span>
-                      </button>
-                    </>
-                  )}
-                </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={nextQuizCard}
+                      className="chip-btn accent px-5 py-2.5 text-xs font-semibold"
+                    >
+                      <span>
+                        {quizIdx + 1 < deck.length
+                          ? 'Next →'
+                          : roundMissed.length > 0
+                            ? `Review Round ${roundNum} →`
+                            : 'Finish →'}
+                      </span>
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           ) : null}
@@ -906,7 +1048,7 @@ export const FlashcardsWorkspace: React.FC<FlashcardsWorkspaceProps> = ({
         <div className="space-y-3.5">
           <form
             onSubmit={handleSaveCard}
-            className="space-y-2.5 rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5"
+            className="space-y-2.5 rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5"
           >
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <input

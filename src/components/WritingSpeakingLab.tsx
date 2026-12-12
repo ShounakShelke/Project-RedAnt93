@@ -243,7 +243,7 @@ export const WritingSpeakingLab: React.FC<WritingSpeakingLabProps> = ({
       {tab === 'writing' ? (
         <div className="space-y-3">
           {/* Timer & Draft Controls */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] px-3.5 py-2.5">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-base font-bold tabular-nums text-[var(--accent)]">
                 {String(Math.floor(writeSec / 60)).padStart(2, '0')}:
@@ -334,7 +334,7 @@ export const WritingSpeakingLab: React.FC<WritingSpeakingLabProps> = ({
           />
 
           {/* Collapsible Goethe A2 Connector Cheat Sheet */}
-          <div className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3">
+          <div className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3">
             <button
               type="button"
               onClick={() => setShowConnectors((s) => !s)}
@@ -389,7 +389,7 @@ export const WritingSpeakingLab: React.FC<WritingSpeakingLabProps> = ({
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-4">
+          <div className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-4">
             <div className="mb-2 flex items-center justify-between">
               <span className="lang-tag">{cue.exam}</span>
               <button
@@ -409,7 +409,7 @@ export const WritingSpeakingLab: React.FC<WritingSpeakingLabProps> = ({
             </ul>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-4">
             <div>
               <div className="font-mono text-[10px] uppercase tracking-widest text-[var(--ink-3)]">
                 {speakPhase === 'prep'
@@ -458,7 +458,7 @@ export const WritingSpeakingLab: React.FC<WritingSpeakingLabProps> = ({
             </div>
           </div>
 
-          <div className="space-y-3 rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-4">
+          <div className="space-y-3 rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-sm font-semibold">Local Mic Recorder</div>

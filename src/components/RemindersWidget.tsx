@@ -90,7 +90,7 @@ export const RemindersWidget: React.FC<RemindersWidgetProps> = ({
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
             onSubmit={handleSave}
-            className="mb-3 space-y-2 overflow-hidden rounded-2xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3"
+            className="mb-3 space-y-2 overflow-hidden rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3"
           >
             <div className="flex gap-2">
               <input

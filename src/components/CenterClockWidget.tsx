@@ -197,7 +197,7 @@ export const CenterClockWidget: React.FC<CenterClockWidgetProps> = ({
                 max={180}
                 value={customMins}
                 onChange={(e) => setCustomMins(e.target.value)}
-                className="w-12 rounded-full border border-[var(--border-outer)] bg-[var(--surface-sub)] px-2 py-1 text-center font-mono text-[11px] text-[var(--ink)] outline-none focus:border-[var(--accent)]"
+                className="w-12 rounded-lg border border-[var(--border-outer)] bg-[var(--surface-sub)] px-2 py-1 text-center font-mono text-[11px] text-[var(--ink)] outline-none focus:border-[var(--accent)]"
                 aria-label="Custom minutes"
               />
               <button type="submit" className="chip-btn px-2 py-1 text-[11px]">

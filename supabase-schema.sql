@@ -156,6 +156,7 @@ create table if not exists public.flashcards (
   weak boolean not null default true,
   review_count int not null default 0,
   last_reviewed_at timestamptz,
+  next_review_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -165,7 +166,10 @@ alter table public.flashcards
   add column if not exists pos text not null default '',
   add column if not exists plural_form text not null default '',
   add column if not exists level text not null default '',
-  add column if not exists is_base boolean not null default false;
+  add column if not exists is_base boolean not null default false,
+  add column if not exists next_review_at timestamptz;
+
+create index if not exists flashcards_next_review_idx on public.flashcards (next_review_at);
 
 create table if not exists public.daily_journals (
   log_date date primary key default current_date,
