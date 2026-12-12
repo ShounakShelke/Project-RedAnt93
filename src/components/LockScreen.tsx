@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { motion, type MotionStyle } from 'framer-motion';
+import { AnimatePresence, motion, type MotionStyle } from 'framer-motion';
 import { Pause, Play, RotateCcw, StickyNote, Timer, X } from 'lucide-react';
+import { AccessGate } from './AccessGate';
 import { RedAntLogo } from './RedAntLogo';
 import type { PomodoroState } from './CenterClockWidget';
+import type { SecurityAlertInfo } from '../types';
 
 const FULLSCREEN_NOTE_KEY = 'redant93_fullscreen_note';
 
@@ -101,15 +103,25 @@ interface LockScreenProps {
   now: Date;
   dailyPct: number;
   pomodoro: PomodoroState;
-  onExit: () => void;
+  onRequestFullscreen: () => void;
+  onUnlock: (alertInfo: SecurityAlertInfo | null) => void;
 }
 
 export const LockScreen: React.FC<LockScreenProps> = ({
   now,
   dailyPct,
   pomodoro,
-  onExit,
+  onRequestFullscreen,
+  onUnlock,
 }) => {
+  const [showUnlockGate, setShowUnlockGate] = useState(false);
+
+  const handleSurfaceInteraction = () => {
+    if (!document.fullscreenElement) {
+      onRequestFullscreen();
+    }
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -117,6 +129,7 @@ export const LockScreen: React.FC<LockScreenProps> = ({
       exit={{ opacity: 0 }}
       transition={{ duration: 0.28 }}
       style={GRID_BG_STYLE}
+      onClick={handleSurfaceInteraction}
       className="fixed inset-0 z-[100] flex select-none flex-col items-center justify-between overflow-x-hidden overflow-y-auto bg-[var(--bg)] px-4 pb-6 pt-6 text-[var(--ink)] sm:px-8 sm:pb-7 sm:pt-7"
     >
       {/* Subtle ambient glow matching main canvas */}
@@ -125,30 +138,28 @@ export const LockScreen: React.FC<LockScreenProps> = ({
         style={{ background: 'var(--accent-glow)' }}
       />
 
-      {/* TOP: Clickable RedAnt93 Logo + Sloped Motto (ONLY click-to-exit trigger) */}
+      {/* TOP: Clickable RedAnt93 Logo (triggers password gate to unlock) */}
       <motion.button
         type="button"
-        onClick={onExit}
+        onClick={(e) => {
+          e.stopPropagation();
+          handleSurfaceInteraction();
+          setShowUnlockGate(true);
+        }}
         whileHover={{ scale: 1.04 }}
         whileTap={{ scale: 0.97 }}
         transition={{ type: 'spring', stiffness: 380, damping: 24 }}
-        title="Click Project RedAnt93 logo or press Esc to exit"
+        title="Click Project RedAnt93 and enter access key to unlock"
         className="group flex shrink-0 cursor-pointer flex-col items-center focus:outline-none"
       >
         <div className="mb-1.5 flex items-center justify-center">
           <RedAntLogo size={34} />
         </div>
         <div
-          className="font-display text-[24px] font-extrabold italic tracking-[-0.03em] text-[#EF4444] sm:text-[30px]"
+          className="font-display text-[24px] font-bold tracking-tight text-[#EF4444] sm:text-[30px]"
           style={{ textShadow: '0 4px 24px rgba(239, 68, 68, 0.28)' }}
         >
           Project RedAnt93
-        </div>
-        <div
-          className="mt-1 font-space text-[10px] font-semibold uppercase tracking-[0.38em] text-[var(--ink-2)] transition-colors group-hover:text-[var(--ink)] sm:text-[11px]"
-          style={{ transform: 'skewX(-14deg)' }}
-        >
-          DISCIPLINE, OBSESSION, EGO
         </div>
       </motion.button>
 
@@ -162,15 +173,30 @@ export const LockScreen: React.FC<LockScreenProps> = ({
         />
       </div>
 
-      {/* BOTTOM: Signature + subtle unlock whisper */}
+      {/* BOTTOM: Signature + unlock hint */}
       <div className="flex shrink-0 flex-col items-center gap-1.5 text-center">
         <div className="text-[13px] font-medium tracking-wide text-[var(--ink-2)]">
           Made with ❤️ by Shounak Shelke
         </div>
         <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--ink-3)] opacity-70">
-          Click Project RedAnt93 or press Esc
+          Click Project RedAnt93 to unlock
         </div>
       </div>
+
+      <AnimatePresence>
+        {showUnlockGate && (
+          <AccessGate
+            zIndexClass="z-[110]"
+            subtitle="Enter Access Key to exit Lock Screen"
+            submitLabel="Unlock Lock Screen"
+            onCancel={() => setShowUnlockGate(false)}
+            onUnlock={(alertInfo) => {
+              setShowUnlockGate(false);
+              onUnlock(alertInfo);
+            }}
+          />
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 };

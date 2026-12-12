@@ -7,9 +7,19 @@ import type { SecurityAlertInfo } from '../types';
 
 interface AccessGateProps {
   onUnlock: (alertInfo: SecurityAlertInfo | null) => void;
+  subtitle?: string;
+  submitLabel?: string;
+  onCancel?: () => void;
+  zIndexClass?: string;
 }
 
-export const AccessGate: React.FC<AccessGateProps> = ({ onUnlock }) => {
+export const AccessGate: React.FC<AccessGateProps> = ({
+  onUnlock,
+  subtitle = 'IELTS Academic & Goethe-Zertifikat A2 Command Center',
+  submitLabel = 'Unlock Workspace',
+  onCancel,
+  zIndexClass = 'z-50',
+}) => {
   const [keyInput, setKeyInput] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -20,6 +30,18 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onUnlock }) => {
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (!onCancel) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onCancel();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onCancel]);
 
   useEffect(() => {
     if (cooldownSecs <= 0) return;
@@ -68,11 +90,15 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onUnlock }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-2xl">
+    <div
+      onClick={onCancel}
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center bg-black/55 p-4 backdrop-blur-2xl`}
+    >
       <motion.div
         initial={{ opacity: 0, scale: 0.94, y: 14 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+        onClick={(e) => e.stopPropagation()}
         className="glass w-full max-w-[420px] p-8 text-center"
       >
         <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-2xl border border-red-500/35 bg-[#0a0a0c] shadow-[0_12px_36px_rgba(239,68,68,0.28)]">
@@ -82,9 +108,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onUnlock }) => {
         <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--ink)]">
           Project RedAnt93
         </h1>
-        <p className="mt-1 text-xs text-[var(--ink-2)]">
-          IELTS Academic &amp; Goethe-Zertifikat A2 Command Center
-        </p>
+        <p className="mt-1 text-xs text-[var(--ink-2)]">{subtitle}</p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-3">
           <div className="relative">
@@ -128,8 +152,22 @@ export const AccessGate: React.FC<AccessGateProps> = ({ onUnlock }) => {
             disabled={loading || cooldownSecs > 0 || !keyInput.trim()}
             className="chip-btn accent w-full justify-center py-2.5 text-sm font-semibold disabled:opacity-50"
           >
-            {loading ? 'Verifying...' : cooldownSecs > 0 ? `Locked (${formatCooldown(cooldownSecs)})` : 'Unlock Workspace'}
+            {loading
+              ? 'Verifying...'
+              : cooldownSecs > 0
+                ? `Locked (${formatCooldown(cooldownSecs)})`
+                : submitLabel}
           </button>
+
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="chip-btn w-full justify-center py-2 text-xs text-[var(--ink-2)]"
+            >
+              Back to Lock Screen
+            </button>
+          )}
         </form>
 
         <div className="mt-5 flex items-center justify-center gap-2 text-[11px] text-[var(--ink-3)]">

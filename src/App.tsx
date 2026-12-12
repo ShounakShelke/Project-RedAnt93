@@ -25,6 +25,13 @@ interface ToastState {
   tone: 'default' | 'alert' | 'success';
 }
 
+interface KeyboardLockNav extends Navigator {
+  keyboard?: {
+    lock?: (keyCodes?: string[]) => Promise<void>;
+    unlock?: () => void;
+  };
+}
+
 const MODE_RIPPLE_COLORS: Record<LangMode, string> = {
   'en-de': 'rgba(225, 29, 72, 0.22)',
   en: 'rgba(99, 102, 241, 0.24)',
@@ -100,14 +107,44 @@ export function App() {
     return () => clearInterval(t);
   }, [unlocked, state.reminders, store]);
 
+  const requestLockFullscreen = useCallback(() => {
+    const el = document.documentElement;
+    if (el.requestFullscreen) {
+      el.requestFullscreen({ navigationUI: 'hide' })
+        .then(() => {
+          (navigator as KeyboardLockNav).keyboard?.lock?.(['Escape']).catch(() => {});
+        })
+        .catch(() => {
+          el.requestFullscreen().catch(() => {});
+        });
+    }
+  }, []);
+
+  const openLockScreen = useCallback(() => {
+    setLockScreenOpen(true);
+    requestLockFullscreen();
+  }, [requestLockFullscreen]);
+
+  const closeLockScreen = useCallback(() => {
+    setLockScreenOpen(false);
+    try {
+      (navigator as KeyboardLockNav).keyboard?.unlock?.();
+    } catch {
+      // ignore if unsupported
+    }
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+  }, []);
+
   // Optional Idle Lock Screen timeout
   useEffect(() => {
     const mins = state.settings.idleLockMinutes;
     if (!unlocked || !mins || lockScreenOpen) return;
-    let timer = setTimeout(() => setLockScreenOpen(true), mins * 60_000);
+    let timer = setTimeout(openLockScreen, mins * 60_000);
     const reset = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => setLockScreenOpen(true), mins * 60_000);
+      timer = setTimeout(openLockScreen, mins * 60_000);
     };
     window.addEventListener('pointerdown', reset);
     window.addEventListener('keydown', reset);
@@ -116,9 +153,9 @@ export function App() {
       window.removeEventListener('pointerdown', reset);
       window.removeEventListener('keydown', reset);
     };
-  }, [unlocked, state.settings.idleLockMinutes, lockScreenOpen]);
+  }, [unlocked, state.settings.idleLockMinutes, lockScreenOpen, openLockScreen]);
 
-  // Esc key handler
+  // Esc key handler (never bypasses Lock Screen)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -128,7 +165,6 @@ export function App() {
         return;
       }
       if (lockScreenOpen) {
-        setLockScreenOpen(false);
         return;
       }
       if (activeModal) {
@@ -329,7 +365,7 @@ export function App() {
           setActiveModal(null);
           setUnlocked(false);
         }}
-        onOpenLockScreen={() => setLockScreenOpen(true)}
+        onOpenLockScreen={openLockScreen}
         onResetModal={() => setActiveModal(null)}
       />
 
@@ -552,14 +588,19 @@ export function App() {
         )}
       </AnimatePresence>
 
-      {/* Refactored 24/7 MacBook-Style Blended Lock Screen */}
+      {/* Fullscreen Password-Protected Lock Screen */}
       <AnimatePresence>
         {lockScreenOpen && (
           <LockScreen
             now={now}
             dailyPct={dailyPct}
             pomodoro={pomodoro}
-            onExit={() => setLockScreenOpen(false)}
+            onRequestFullscreen={requestLockFullscreen}
+            onUnlock={(alertInfo) => {
+              closeLockScreen();
+              if (alertInfo) setSecurityAlert(alertInfo);
+              showToast('Lock Screen Unlocked', 'success');
+            }}
           />
         )}
       </AnimatePresence>
