@@ -49,8 +49,8 @@ const BigTimerOrClockDisplay: React.FC<BigTimerOrClockDisplayProps> = ({
   if (showPomodoro) {
     const timerSizeClass =
       pomoMin.length >= 3
-        ? 'text-[clamp(64px,17vw,220px)]'
-        : 'text-[clamp(80px,22vw,280px)]';
+        ? 'text-[clamp(68px,18vw,230px)]'
+        : 'text-[clamp(92px,24vw,310px)]';
 
     return (
       <>
@@ -84,15 +84,15 @@ const BigTimerOrClockDisplay: React.FC<BigTimerOrClockDisplayProps> = ({
 
   return (
     <>
-      <div className="flex items-baseline justify-center font-mono text-[clamp(84px,23vw,290px)] font-bold leading-[0.9] tracking-[-0.04em] tabular-nums text-[var(--ink)]">
+      <div className="flex items-baseline justify-center font-mono text-[clamp(92px,24vw,310px)] font-bold leading-[0.9] tracking-[-0.04em] tabular-nums text-[var(--ink)]">
         <span>
           {hh}:{mm}
         </span>
-        <span className="ml-2 text-[clamp(26px,6vw,78px)] font-semibold text-[#EF4444] sm:ml-4">
+        <span className="ml-2 text-[clamp(28px,6vw,82px)] font-semibold text-[#EF4444] sm:ml-4">
           {ss}
         </span>
       </div>
-      <div className="mt-6 font-mono text-xs uppercase tracking-[0.18em] text-[var(--ink-2)] sm:text-base">
+      <div className="mt-5 font-mono text-xs uppercase tracking-[0.18em] text-[var(--ink-2)] sm:text-base">
         {dateStr} · {dailyPct}% DAILY TARGET
       </div>
     </>
@@ -163,8 +163,8 @@ export const LockScreen: React.FC<LockScreenProps> = ({
         </div>
       </motion.button>
 
-      {/* CENTER: Same Liquid Glass + Big Font Format as Fullscreen Clock/Timer */}
-      <div className="glass my-4 w-full max-w-[94vw] px-5 py-8 text-center sm:px-14 sm:py-12">
+      {/* CENTER: Clean Box-Free Big Font Clock/Timer */}
+      <div className="relative my-4 flex w-full max-w-[96vw] flex-col items-center justify-center text-center">
         <BigTimerOrClockDisplay
           now={now}
           dailyPct={dailyPct}
@@ -251,7 +251,7 @@ export const PureClockFullscreen: React.FC<PureClockFullscreenProps> = ({
         style={{ background: 'var(--accent-glow)' }}
       />
 
-      <div className="glass w-full max-w-[94vw] px-5 py-8 text-center sm:px-14 sm:py-12">
+      <div className="relative flex w-full max-w-[96vw] flex-col items-center justify-center text-center">
         <BigTimerOrClockDisplay
           now={now}
           dailyPct={dailyPct}
