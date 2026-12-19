@@ -569,6 +569,29 @@ export function useRedAntStore(onToast: (msg: string, tone?: 'default' | 'alert'
     [onToast]
   );
 
+  const advanceStreakIfEligible = useCallback(
+    (pct: number) => {
+      if (pct < 70) return;
+      const curSettings = stateRef.current.settings;
+      if (curSettings.lastStreakDate === studyDateKey) return;
+      const yesterdayKey = getPreviousStudyDateKey(studyDateKey);
+      const nextCount =
+        curSettings.lastStreakDate === yesterdayKey || curSettings.streakCount === 0
+          ? curSettings.streakCount + 1
+          : 1;
+      const updated = {
+        ...curSettings,
+        streakCount: nextCount,
+        lastStreakDate: studyDateKey,
+        updated_at: new Date().toISOString(),
+      };
+      commitState((prev) => ({ ...prev, settings: updated }));
+      syncSettings(updated);
+      onToast(`🔥 Daily streak updated to ${nextCount}d!`, 'success');
+    },
+    [studyDateKey, commitState, syncSettings, onToast]
+  );
+
   // Settings actions
   const setTheme = useCallback(
     (theme: Theme) => {
@@ -1407,6 +1430,7 @@ export function useRedAntStore(onToast: (msg: string, tone?: 'default' | 'alert'
     cycleWidgetSize,
     moveWidgetOrder,
     syncRemoteOSBundle,
+    advanceStreakIfEligible,
     saveExam,
     deleteExam,
     upsertTodo,

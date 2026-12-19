@@ -155,9 +155,10 @@ export function App() {
   const triggeredHeadsUpRef = useRef<Set<string>>(new Set());
   const [activeAlarm, setActiveAlarm] = useState<{
     id: string;
-    kind: 'reminder' | 'todo';
+    kind: 'reminder' | 'todo' | 'streak';
     time: string;
     label: string;
+    dismissOnly?: boolean;
   } | null>(null);
   const osSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastAppliedRemoteOsTsRef = useRef<string>('');
@@ -326,16 +327,47 @@ export function App() {
     showToast('Synced! Auto-syncing every 1 hour.', 'success');
   }, [store, showToast]);
 
-  // Check timed reminders & timed todos every 5 seconds for:
-  // (1) 10-min-before heads-up notification (Notification Center + homepage)
-  // (2) Exact-time looping alarm popup + sound + Notification Center until Snooze / Shut Off
+  // Automatically advance & sync streak to Supabase when custom daily skills reach >= 70% / 100%
   useEffect(() => {
     if (!unlocked) return;
+    if (dynamicDailyPct >= 70 && state.settings.lastStreakDate !== studyDateKey) {
+      store.advanceStreakIfEligible(dynamicDailyPct);
+    }
+  }, [unlocked, dynamicDailyPct, state.settings.lastStreakDate, studyDateKey, store]);
+
+  // Check timed reminders, timed todos & daily streak alarms (12PM, 5PM, 8PM, 11PM) every 5 seconds
+  useEffect(() => {
+    if (!unlocked) return;
+    const STREAK_ALARM_TIMES = ['12:00', '17:00', '20:00', '23:00'];
+
     const checkAlarms = () => {
       const current = new Date();
       const nowHHMM = formatHHMMOffset(current, 0);
       const tenMinLaterHHMM = formatHHMMOffset(current, 10);
       const todayIso = current.toISOString().slice(0, 10);
+
+      // Daily streak completion reminders at 12 PM, 5 PM, 8 PM, 11 PM (dismiss only, no snooze)
+      if (STREAK_ALARM_TIMES.includes(nowHHMM) && dynamicDailyPct < 100) {
+        const skKey = `streak_alarm_${todayIso}_${nowHHMM}`;
+        if (!triggeredTodoAlarmsRef.current.has(skKey)) {
+          triggeredTodoAlarmsRef.current.add(skKey);
+          setActiveAlarm({
+            id: skKey,
+            kind: 'streak',
+            time: nowHHMM,
+            label: `Complete your daily streak! (${dynamicDailyPct}% done)`,
+            dismissOnly: true,
+          });
+          if (soundEnabled) alarmEngine.start();
+          void showSystemNotification({
+            title: `🔥 Streak Reminder · ${nowHHMM}`,
+            body: `You're at ${dynamicDailyPct}% today — finish your daily target to keep your streak alive!`,
+            tag: skKey,
+            requireInteraction: true,
+          });
+          return;
+        }
+      }
 
       for (const r of state.reminders) {
         const meta = osData.reminderMeta?.[r.id];
@@ -415,6 +447,8 @@ export function App() {
     state.todos,
     osData.reminderMeta,
     osData.todoMeta,
+    dynamicDailyPct,
+    state.settings.lastStreakDate,
     soundEnabled,
     store,
     showToast,
@@ -725,37 +759,43 @@ export function App() {
                 {activeAlarm.label}
               </div>
               <p className="mt-1 text-xs text-[var(--ink-3)]">
-                {activeAlarm.kind === 'todo' ? 'Scheduled Task Alarm' : 'Scheduled Reminder Alarm'}
+                {activeAlarm.kind === 'streak'
+                  ? 'Daily Streak Reminder'
+                  : activeAlarm.kind === 'todo'
+                    ? 'Scheduled Task Alarm'
+                    : 'Scheduled Reminder Alarm'}
               </p>
 
-              <div className="mt-5 grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    alarmEngine.stop();
-                    if (activeAlarm.kind === 'reminder') {
-                      store.snoozeReminder(activeAlarm.id, 10);
-                    } else {
-                      const nextTime = formatHHMMOffset(new Date(), 10);
-                      setOsData((prev) => ({
-                        ...prev,
-                        todoMeta: {
-                          ...(prev.todoMeta || {}),
-                          [activeAlarm.id]: {
-                            ...(prev.todoMeta?.[activeAlarm.id] || {}),
-                            dueTime: nextTime,
+              <div className={`mt-5 grid gap-2.5 ${activeAlarm.dismissOnly ? 'grid-cols-1' : 'grid-cols-2'}`}>
+                {!activeAlarm.dismissOnly && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      alarmEngine.stop();
+                      if (activeAlarm.kind === 'reminder') {
+                        store.snoozeReminder(activeAlarm.id, 10);
+                      } else {
+                        const nextTime = formatHHMMOffset(new Date(), 10);
+                        setOsData((prev) => ({
+                          ...prev,
+                          todoMeta: {
+                            ...(prev.todoMeta || {}),
+                            [activeAlarm.id]: {
+                              ...(prev.todoMeta?.[activeAlarm.id] || {}),
+                              dueTime: nextTime,
+                            },
                           },
-                        },
-                        osUpdatedAt: new Date().toISOString(),
-                      }));
-                    }
-                    setActiveAlarm(null);
-                    showToast('Alarm snoozed for 10 min', 'default');
-                  }}
-                  className="chip-btn justify-center py-3 text-xs font-semibold"
-                >
-                  Snooze +10m
-                </button>
+                          osUpdatedAt: new Date().toISOString(),
+                        }));
+                      }
+                      setActiveAlarm(null);
+                      showToast('Alarm snoozed for 10 min', 'default');
+                    }}
+                    className="chip-btn justify-center py-3 text-xs font-semibold"
+                  >
+                    Snooze +10m
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -765,7 +805,7 @@ export function App() {
                   }}
                   className="chip-btn accent justify-center py-3 text-xs font-bold"
                 >
-                  Shut Off
+                  {activeAlarm.dismissOnly ? 'Dismiss' : 'Shut Off'}
                 </button>
               </div>
             </motion.div>

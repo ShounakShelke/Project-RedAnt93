@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Eye, EyeOff, KeyRound, ShieldAlert } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, ShieldAlert, User } from 'lucide-react';
 import { isSupabaseConfigured, verifyAccessKey } from '../lib/supabase';
 import { RedAntLogo } from './RedAntLogo';
 import type { SecurityAlertInfo } from '../types';
 
+const ACCOUNT_USERNAME = 'shounak.17s@gmail.com';
 interface AccessGateProps {
   onUnlock: (alertInfo: SecurityAlertInfo | null) => void;
   subtitle?: string;
@@ -111,6 +112,18 @@ export const AccessGate: React.FC<AccessGateProps> = ({
         {subtitle && <p className="mt-1 text-xs text-[var(--ink-2)]">{subtitle}</p>}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-3">
+          <div className="relative">
+            <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-3)]" />
+            <input
+              type="email"
+              value={ACCOUNT_USERNAME}
+              readOnly
+              autoComplete="username"
+              aria-label="Account username"
+              className="input-clean cursor-default pl-10 pr-4 text-center font-mono text-xs tracking-wide opacity-85"
+            />
+          </div>
+
           <div className="relative">
             <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ink-3)]" />
             <input
