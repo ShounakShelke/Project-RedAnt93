@@ -126,11 +126,11 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
   return (
     <div className="relative flex min-h-screen flex-col justify-between px-4 pb-28 pt-5 sm:px-7 sm:pt-6">
       {/* Top Minimal Corner Controls (macOS Liquid Glass) */}
-      <div className="relative z-40 flex items-center justify-between gap-3">
-        {/* Top-Left: 2-Mode Toggle Pill — Lock Screen & Widgets + Brand under toggle */}
+      <div className="relative z-40 flex items-start justify-between gap-2 sm:gap-3">
+        {/* Top-Left: 2-Mode Toggle Pill — Icon-only on Mobile, Icon+Text on Desktop + Brand under toggle */}
         <div className="flex flex-col items-start gap-2">
           <div
-            className="liquid-glass flex items-center gap-1 rounded-full p-1"
+            className="liquid-glass flex h-10 items-center gap-1 rounded-full p-1"
             role="group"
             aria-label="Lock Screen and Widgets mode toggle"
           >
@@ -141,7 +141,8 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
                 onOpenLockScreen();
               }}
               title="Lock Screen (Option+L)"
-              className={`relative flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
+              aria-label="Lock Screen"
+              className={`relative flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold transition-colors sm:px-3.5 ${
                 activeTopToggle === 'lock'
                   ? theme === 'dark'
                     ? 'text-[#090d16]'
@@ -161,8 +162,8 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
                 />
               )}
               <span className="relative z-10 flex items-center gap-1.5">
-                <Lock className="h-3.5 w-3.5" />
-                <span>Lock Screen</span>
+                <Lock className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                <span className="hidden sm:inline">Lock Screen</span>
               </span>
             </button>
 
@@ -173,7 +174,8 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
                 onOpenWidgetScreen();
               }}
               title="Widgets (Option+W)"
-              className={`relative flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
+              aria-label="Widgets"
+              className={`relative flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-semibold transition-colors sm:px-3.5 ${
                 activeTopToggle === 'widgets'
                   ? theme === 'dark'
                     ? 'text-[#090d16]'
@@ -193,8 +195,8 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
                 />
               )}
               <span className="relative z-10 flex items-center gap-1.5">
-                <LayoutDashboard className="h-3.5 w-3.5" />
-                <span>Widgets</span>
+                <LayoutDashboard className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+                <span className="hidden sm:inline">Widgets</span>
               </span>
             </button>
           </div>

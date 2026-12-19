@@ -429,18 +429,20 @@ export async function syncAndMergeState(
     await pruneRemoteExpiredItems();
     await flushSyncQueue();
 
-    const [examsRes, todosRes, remRes, vocabRes, fcRes, journalRes, draftsRes, mocksRes, settingsRes] =
+    const [examsRes, todosRes, remRes, vocabRes, journalRes, draftsRes, mocksRes, settingsRes] =
       await Promise.all([
         supabase.from('exams').select('*').order('sort_order', { ascending: true }),
         supabase.from('todos').select('*').order('created_at', { ascending: false }),
         supabase.from('reminders').select('*').order('remind_time', { ascending: true }),
         supabase.from('vocab_entries').select('*').order('created_at', { ascending: false }),
-        fetchAllFlashcards(),
         supabase.from('daily_journals').select('*').order('log_date', { ascending: false }).limit(3650),
         supabase.from('writing_drafts').select('*').order('updated_at', { ascending: false }),
         supabase.from('mock_sessions').select('*').order('completed_at', { ascending: false }).limit(3650),
         supabase.from('app_settings').select('*').eq('id', 1).maybeSingle(),
       ]);
+
+    // Fetch large flashcards collection separately with safe error guard so it never blocks core sync
+    const fcRes = await fetchAllFlashcards().catch(() => ({ data: null, error: true }));
 
     const known = readKnownRemoteMap();
     const nextKnown: KnownRemoteMap = { ...known };
@@ -615,7 +617,8 @@ export async function syncAndMergeState(
         const remoteSettings = rowToSettings(settingsRes.data as Record<string, unknown>, localState.settings);
         const localTs = parseTs(localState.settings.updated_at);
         const remoteTs = parseTs(remoteSettings.updated_at);
-        if (localTs > remoteTs) {
+        // Prefer remote DB whenever remote is newer OR equal OR local has never synced
+        if (localTs > remoteTs && remoteTs > 0 && localState.settings.streakCount >= remoteSettings.streakCount) {
           mergedSettings = localState.settings;
           uploadOps.push({
             table: 'app_settings',
