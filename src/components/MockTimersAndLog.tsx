@@ -1,20 +1,33 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  Cloud,
   Flame,
+  LayoutGrid,
+  Lock,
+  Maximize2,
+  Minimize2,
+  Monitor,
   Moon,
   Pause,
   Play,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
+  Sun,
+  Volume2,
+  VolumeX,
+  WifiOff,
   X,
 } from 'lucide-react';
+import { RedAntLogo } from './RedAntLogo';
 import { formatReadableDate } from '../lib/dateUtils';
 import { isSupabaseConfigured, type RealtimeConnectionStatus } from '../lib/supabase';
 import type {
   AppSettings,
   DailyJournalLog,
+  HomePreferences,
   MockSession,
   SkillGoals,
   VocabEntry,
@@ -419,9 +432,26 @@ interface SettingsModalProps {
   settings: AppSettings;
   dailyPct: number;
   queuedCount: number;
+  isOnline: boolean;
   syncing: boolean;
   realtimeStatus: RealtimeConnectionStatus;
   lastSyncedAt: string | null;
+  vantaEnabled: boolean;
+  ambientActive: boolean;
+  googleConnected: boolean;
+  autoSync1h: boolean;
+  isBrowserFullscreen: boolean;
+  homePrefs: HomePreferences;
+  onUpdateHomePrefs: (patch: Partial<HomePreferences>) => void;
+  onToggleTheme: () => void;
+  onToggleVanta: () => void;
+  onToggleAmbient: () => void;
+  onToggleBrowserFullscreen: () => void;
+  onManualSyncAndToggle1h: () => void;
+  onOpenGoogle: () => void;
+  onOpenWidgets: () => void;
+  onLockGate: () => void;
+  onOpenLockScreen: () => void;
   onSyncNow: () => void;
   onUpdateGoals: (goals: SkillGoals) => void;
   onSetIdleLock: (mins: number) => void;
@@ -433,9 +463,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   settings,
   dailyPct,
   queuedCount,
+  isOnline,
   syncing,
   realtimeStatus,
   lastSyncedAt,
+  vantaEnabled,
+  ambientActive,
+  googleConnected,
+  autoSync1h,
+  isBrowserFullscreen,
+  homePrefs,
+  onUpdateHomePrefs,
+  onToggleTheme,
+  onToggleVanta,
+  onToggleAmbient,
+  onToggleBrowserFullscreen,
+  onManualSyncAndToggle1h,
+  onOpenGoogle,
+  onOpenWidgets,
+  onLockGate,
+  onOpenLockScreen,
   onSyncNow,
   onUpdateGoals,
   onSetIdleLock,
@@ -447,7 +494,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const statusLabel = !isSupabaseConfigured
     ? 'Local Prototype Fallback Mode'
     : realtimeStatus === 'live'
-      ? 'Supabase Realtime Live (Side-by-Side Active)'
+      ? 'Supabase Realtime Live'
       : realtimeStatus === 'connecting'
         ? 'Connecting to Supabase Realtime...'
         : 'Supabase Cloud Sync (Offline / Reconnecting)';
@@ -462,18 +509,250 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="font-display text-xl font-bold tracking-tight">
-            Sprint Settings &amp; Wrap-Up
-          </h2>
-          <p className="text-xs text-[var(--ink-2)]">
-            4h+ Daily Sprint Goals · Streak Rules · Realtime Cloud Sync
-          </p>
+      {/* Header with RedAnt93 Branding (moved from TopBar) */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="grid h-10 w-10 place-items-center rounded-xl bg-black">
+            <RedAntLogo size={22} />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="font-display text-lg font-extrabold tracking-tight">
+                Project RedAnt93
+              </h2>
+              {!isOnline ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-400">
+                  <WifiOff className="h-3 w-3" />
+                  {queuedCount > 0 ? queuedCount : 'Offline'}
+                </span>
+              ) : syncing ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-400">
+                  <RefreshCw className="h-2.5 w-2.5 animate-spin" />
+                  Syncing
+                </span>
+              ) : realtimeStatus === 'live' ? (
+                <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]" />
+                  Live
+                </span>
+              ) : null}
+            </div>
+            <p className="text-[11px] text-[var(--ink-2)]">
+              Settings, TopBar Controls, Appearance &amp; Cloud Sync
+            </p>
+          </div>
         </div>
         <button type="button" onClick={onClose} className="chip-btn px-2.5 py-1.5">
           <X className="h-4 w-4" />
         </button>
+      </div>
+
+      {/* Moved TopBar Controls Grid */}
+      <div className="space-y-2.5 rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5">
+        <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+          Quick Controls
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="chip-btn justify-center py-2 text-[11.5px]"
+          >
+            {settings.theme === 'dark' ? (
+              <>
+                <Moon className="h-3.5 w-3.5 text-[#8ceaef]" />
+                <span>Midnight</span>
+              </>
+            ) : (
+              <>
+                <Sun className="h-3.5 w-3.5 text-[#cf386d]" />
+                <span>Solar Berry</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleBrowserFullscreen}
+            className={`chip-btn justify-center py-2 text-[11.5px] ${
+              isBrowserFullscreen ? 'border-[var(--accent)] text-[var(--accent)]' : ''
+            }`}
+            title="Hide browser UI like Fn+F11"
+          >
+            {isBrowserFullscreen ? (
+              <Minimize2 className="h-3.5 w-3.5" />
+            ) : (
+              <Maximize2 className="h-3.5 w-3.5" />
+            )}
+            <span>{isBrowserFullscreen ? 'Exit Full' : 'Fullscreen'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleVanta}
+            className={`chip-btn justify-center py-2 text-[11.5px] ${
+              vantaEnabled ? 'border-[var(--border-active)]' : 'opacity-70'
+            }`}
+          >
+            <Sparkles
+              className={`h-3.5 w-3.5 ${
+                vantaEnabled ? 'text-[var(--accent)]' : 'text-[var(--ink-3)]'
+              }`}
+            />
+            <span>{vantaEnabled ? 'Vanta 3D' : 'Eco Mode'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleAmbient}
+            className={`chip-btn justify-center py-2 text-[11.5px] ${
+              ambientActive ? 'border-[var(--accent)] text-[var(--accent)]' : ''
+            }`}
+          >
+            {ambientActive ? (
+              <Volume2 className="h-3.5 w-3.5" />
+            ) : (
+              <VolumeX className="h-3.5 w-3.5" />
+            )}
+            <span>{ambientActive ? 'Noise ON' : 'Noise OFF'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onManualSyncAndToggle1h}
+            className={`chip-btn justify-center py-2 text-[11.5px] ${
+              autoSync1h ? 'border-emerald-400/50 bg-emerald-500/12 text-emerald-300' : ''
+            }`}
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 ${
+                syncing ? 'animate-spin text-sky-400' : autoSync1h ? 'text-emerald-400' : ''
+              }`}
+            />
+            <span>{syncing ? 'Sync...' : autoSync1h ? 'Sync 1h' : 'Sync'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenGoogle}
+            className="chip-btn justify-center py-2 text-[11.5px]"
+          >
+            <Cloud className="h-3.5 w-3.5 text-[var(--accent)]" />
+            <span>{googleConnected ? 'Google On' : 'Google'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenWidgets}
+            className="chip-btn justify-center py-2 text-[11.5px]"
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+            <span>Widgets</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onLockGate}
+            className="chip-btn justify-center py-2 text-[11.5px]"
+          >
+            <Lock className="h-3.5 w-3.5" />
+            <span>Lock Gate</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenLockScreen}
+          className="chip-btn lock-btn w-full justify-center py-2.5 text-xs"
+        >
+          <Monitor className="h-3.5 w-3.5" />
+          <span>Enter 24/7 Lock Screen</span>
+        </button>
+      </div>
+
+      {/* BetterTab-inspired Clock & Homepage Appearance */}
+      <div className="space-y-3 rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5">
+        <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--ink-3)]">
+          Clock &amp; Homepage Appearance
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => onUpdateHomePrefs({ clock24h: !homePrefs.clock24h })}
+            className={`chip-btn px-3 py-1.5 text-[11.5px] ${homePrefs.clock24h ? 'accent' : ''}`}
+          >
+            {homePrefs.clock24h ? '24-Hour Clock' : '12-Hour Clock'}
+          </button>
+          <button
+            type="button"
+            onClick={() => onUpdateHomePrefs({ showSeconds: !homePrefs.showSeconds })}
+            className={`chip-btn px-3 py-1.5 text-[11.5px] ${
+              homePrefs.showSeconds ? 'accent' : ''
+            }`}
+          >
+            Seconds {homePrefs.showSeconds ? 'ON' : 'OFF'}
+          </button>
+          <button
+            type="button"
+            onClick={() => onUpdateHomePrefs({ showExamsChip: !homePrefs.showExamsChip })}
+            className={`chip-btn px-3 py-1.5 text-[11.5px] ${
+              homePrefs.showExamsChip ? 'accent' : ''
+            }`}
+          >
+            Exam Chip {homePrefs.showExamsChip ? 'ON' : 'OFF'}
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label className="space-y-1 text-[11px]">
+            <div className="flex justify-between text-[var(--ink-2)]">
+              <span>Clock Size</span>
+              <span className="font-mono">{Math.round(homePrefs.clockScale * 100)}%</span>
+            </div>
+            <input
+              type="range"
+              min={0.7}
+              max={1.2}
+              step={0.05}
+              value={homePrefs.clockScale}
+              onChange={(e) => onUpdateHomePrefs({ clockScale: Number(e.target.value) })}
+              className="w-full accent-[var(--accent)]"
+            />
+          </label>
+
+          <label className="space-y-1 text-[11px]">
+            <div className="flex justify-between text-[var(--ink-2)]">
+              <span>Clock Fade</span>
+              <span className="font-mono">{Math.round(homePrefs.clockOpacity * 100)}%</span>
+            </div>
+            <input
+              type="range"
+              min={0.35}
+              max={1}
+              step={0.05}
+              value={homePrefs.clockOpacity}
+              onChange={(e) => onUpdateHomePrefs({ clockOpacity: Number(e.target.value) })}
+              className="w-full accent-[var(--accent)]"
+            />
+          </label>
+
+          <label className="space-y-1 text-[11px]">
+            <div className="flex justify-between text-[var(--ink-2)]">
+              <span>Night Dim</span>
+              <span className="font-mono">{Math.round(homePrefs.nightDim * 100)}%</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={0.65}
+              step={0.05}
+              value={homePrefs.nightDim}
+              onChange={(e) => onUpdateHomePrefs({ nightDim: Number(e.target.value) })}
+              className="w-full accent-[var(--accent)]"
+            />
+          </label>
+        </div>
       </div>
 
       {/* Supabase Sync Indicator */}

@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import gsap from 'gsap';
-import Lenis from 'lenis';
 import { BellRing, ShieldAlert, X } from 'lucide-react';
 import { AccessGate } from './components/AccessGate';
-import { CenterClockWidget, type PomodoroState } from './components/CenterClockWidget';
+import { AppsLauncherModal } from './components/AppsLauncherModal';
+import { type PomodoroState } from './components/CenterClockWidget';
 import { DailyVocabWidget } from './components/DailyVocabWidget';
 import { DynamicSkillsWidget } from './components/DynamicSkillsWidget';
-import { ExamCountdowns } from './components/ExamCountdowns';
 import { FlashcardsWorkspace } from './components/FlashcardsWorkspace';
 import { LockScreen, PureClockFullscreen } from './components/LockScreen';
 import { MacDock } from './components/MacDock';
+import { MinimalHome } from './components/MinimalHome';
 import {
   ActivityLogModal,
   MockTimersModal,
@@ -18,7 +17,6 @@ import {
 } from './components/MockTimersAndLog';
 import { RemindersWidget } from './components/RemindersWidget';
 import { JournalWidget } from './components/SkillsJournalVocab';
-import { StudioFeaturePanel } from './components/StudioFeaturePanel';
 import {
   DSALabModal,
   GoogleSyncModal,
@@ -30,14 +28,35 @@ import {
   WidgetStoreModal,
 } from './components/StudioModules';
 import { TodosWidget } from './components/TodosWidget';
-import { TopBar } from './components/TopBar';
 import { VantaBackground } from './components/VantaBackground';
 import { WritingSpeakingLab } from './components/WritingSpeakingLab';
 import { useRedAntStore } from './hooks/useRedAntStore';
 import { isGoogleConnected } from './lib/googleSync';
 import { ambientAudio } from './lib/soundAndFx';
 import { loadOSData, saveOSData, type RedAntOSData } from './lib/workspaceData';
-import type { ModalType, ReminderItem, SecurityAlertInfo } from './types';
+import type { HomePreferences, ModalType, ReminderItem, SecurityAlertInfo } from './types';
+
+const HOME_PREFS_KEY = 'redant93_home_prefs_v1';
+
+const DEFAULT_HOME_PREFS: HomePreferences = {
+  homeMode: 'work',
+  clock24h: false,
+  clockScale: 1,
+  clockOpacity: 0.88,
+  showSeconds: false,
+  nightDim: 0,
+  showExamsChip: true,
+};
+
+function loadHomePrefs(): HomePreferences {
+  try {
+    const raw = localStorage.getItem(HOME_PREFS_KEY);
+    if (!raw) return DEFAULT_HOME_PREFS;
+    return { ...DEFAULT_HOME_PREFS, ...JSON.parse(raw) };
+  } catch {
+    return DEFAULT_HOME_PREFS;
+  }
+}
 
 interface ToastState {
   id: number;
@@ -61,8 +80,9 @@ export function App() {
   const [quizFullscreen, setQuizFullscreen] = useState(false);
   const [lockScreenOpen, setLockScreenOpen] = useState(false);
   const [pureClockFSOpen, setPureClockFSOpen] = useState(false);
-  const [editMode, setEditMode] = useState(false);
+  const [isBrowserFullscreen, setIsBrowserFullscreen] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  const [homePrefs, setHomePrefs] = useState<HomePreferences>(() => loadHomePrefs());
 
   const [vantaEnabled, setVantaEnabled] = useState(true);
   const [soundEnabled] = useState(true);
@@ -93,7 +113,6 @@ export function App() {
   });
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const mainGridRef = useRef<HTMLDivElement>(null);
 
   const showToast = useCallback(
     (message: string, tone: 'default' | 'alert' | 'success' = 'default') => {
@@ -125,31 +144,36 @@ export function App() {
     saveOSData(osData);
   }, [osData]);
 
-  // Initialize Lenis smooth inertial scrolling synced with GSAP ticker
+  // Persist BetterTab-style homepage appearance preferences
   useEffect(() => {
-    const lenis = new Lenis({
-      duration: 1.05,
-      smoothWheel: true,
-    });
-    const raf = (time: number) => lenis.raf(time * 1000);
-    gsap.ticker.add(raf);
-    gsap.ticker.lagSmoothing(0);
-    return () => {
-      gsap.ticker.remove(raf);
-      lenis.destroy();
-    };
+    try {
+      localStorage.setItem(HOME_PREFS_KEY, JSON.stringify(homePrefs));
+    } catch {
+      // ignore
+    }
+  }, [homePrefs]);
+
+  const updateHomePrefs = useCallback((patch: Partial<HomePreferences>) => {
+    setHomePrefs((prev) => ({ ...prev, ...patch }));
   }, []);
 
-  // GSAP subtle entrance reveal when unlocked
+  // Track browser fullscreen state (Fn+F11 equivalent button)
   useEffect(() => {
-    if (!unlocked || !mainGridRef.current) return;
-    const cards = mainGridRef.current.querySelectorAll('.bento-col > *');
-    gsap.fromTo(
-      cards,
-      { y: 18, opacity: 0 },
-      { y: 0, opacity: 1, duration: 0.52, stagger: 0.055, ease: 'power3.out', clearProps: 'transform,opacity' }
-    );
-  }, [unlocked]);
+    const syncFS = () => setIsBrowserFullscreen(Boolean(document.fullscreenElement));
+    syncFS();
+    document.addEventListener('fullscreenchange', syncFS);
+    return () => document.removeEventListener('fullscreenchange', syncFS);
+  }, []);
+
+  const toggleBrowserFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    } else if (document.documentElement.requestFullscreen) {
+      document.documentElement
+        .requestFullscreen({ navigationUI: 'hide' })
+        .catch(() => document.documentElement.requestFullscreen().catch(() => {}));
+    }
+  }, []);
 
   // 1-second master precision clock + Pomodoro tick
   useEffect(() => {
@@ -286,13 +310,10 @@ export function App() {
     }
   };
 
-  const activePomoTime = pomodoro.running
-    ? `${String(Math.floor(pomodoro.secondsLeft / 60)).padStart(2, '0')}:${String(
-        pomodoro.secondsLeft % 60
-      ).padStart(2, '0')}`
-    : undefined;
-
-  const isVisible = (id: string) => !osData.hiddenWidgets.includes(id);
+  const pendingTodosCount = useMemo(
+    () => state.todos.filter((t) => !t.done).length,
+    [state.todos]
+  );
 
   const toggleWidgetVisibility = (id: string) => {
     setOsData((prev) => ({
@@ -307,18 +328,26 @@ export function App() {
     activeModal === 'dsa' ||
     activeModal === 'mldl' ||
     activeModal === 'research' ||
-    activeModal === 'notes';
+    activeModal === 'notes' ||
+    activeModal === 'apps';
 
   return (
-    <div className="relative min-h-screen pb-24">
+    <div className="relative min-h-screen overflow-x-clip">
       {/* Vanta.js WebGL Atmosphere (Dark: #090D16/#2e4ad1/#8ceaef | Light: #f7d37b/#cf386d/#3d1c4f) */}
       <VantaBackground theme={state.settings.theme} enabled={vantaEnabled} />
       <div className="grid-bg" />
       <div className="ambient-orb orb-1" />
       <div className="ambient-orb orb-2" />
+      {/* Optional BetterTab-style Night Dim overlay */}
+      {homePrefs.nightDim > 0 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-[5] bg-black transition-opacity duration-300"
+          style={{ opacity: homePrefs.nightDim }}
+        />
+      )}
 
       {/* Top-Right Corner Notification Stack (Flashing accent + X button on top-left corner) */}
-      <div className="pointer-events-none fixed right-4 top-[86px] z-[120] flex w-[310px] max-w-[calc(100vw-2rem)] flex-col gap-2.5">
+      <div className="pointer-events-none fixed right-4 top-[72px] z-[120] flex w-[310px] max-w-[calc(100vw-2rem)] flex-col gap-2.5">
         <AnimatePresence>
           {toast && (
             <motion.div
@@ -459,180 +488,38 @@ export function App() {
         )}
       </AnimatePresence>
 
-      {/* Slim Unified Top Menu Bar (NO General/English/Deutsch switcher) */}
-      <TopBar
+      {/* Minimal BetterTab-inspired Homepage (Whole TopBar moved into Settings) */}
+      <MinimalHome
+        now={now}
         theme={state.settings.theme}
-        streakCount={state.settings.streakCount}
+        prefs={homePrefs}
         dailyPct={dynamicDailyPct}
-        editMode={editMode}
-        isOnline={store.isOnline}
-        syncing={store.syncing}
-        realtimeStatus={store.realtimeStatus}
-        queuedCount={store.queuedCount}
-        vantaEnabled={vantaEnabled}
-        googleConnected={googleConnected}
-        ambientActive={ambientActive}
-        autoSync1h={autoSync1h}
-        activePomoLabel={pomodoro.label}
-        activePomoTime={activePomoTime}
+        streakCount={state.settings.streakCount}
+        pomodoro={pomodoro}
+        isBrowserFullscreen={isBrowserFullscreen}
+        todos={state.todos}
+        notes={osData.notes}
+        exams={state.exams}
+        onChangeMode={(homeMode) => updateHomePrefs({ homeMode })}
         onToggleTheme={() => store.setTheme(state.settings.theme === 'dark' ? 'light' : 'dark')}
-        onToggleVanta={() => setVantaEnabled((v) => !v)}
-        onToggleAmbient={() => {
-          const on = ambientAudio.toggle();
-          setAmbientActive(on);
-          showToast(on ? 'Brown Noise focus audio ON' : 'Ambient audio OFF');
-        }}
-        onToggleEditMode={() => setEditMode((e) => !e)}
-        onManualSyncAndToggle1h={handleManualSyncAndToggle1h}
-        onOpenGoogle={() => setActiveModal('google')}
-        onOpenSettings={() => setActiveModal('settings')}
-        onLockGate={() => {
-          setActiveModal(null);
-          setUnlocked(false);
-        }}
+        onToggleBrowserFullscreen={toggleBrowserFullscreen}
         onOpenLockScreen={openLockScreen}
-        onResetModal={() => setActiveModal(null)}
+        onOpenPureClockFS={openPureClockFS}
+        onOpenModal={(m) => {
+          setQuizFullscreen(false);
+          setActiveModal(m);
+        }}
+        onTogglePomo={() => setPomodoro((p) => ({ ...p, running: !p.running }))}
+        onResetPomo={() =>
+          setPomodoro((p) => ({ ...p, running: false, secondsLeft: p.totalSeconds }))
+        }
       />
 
-      {/* Full-Screen Balanced 3-Column MacBook Bento Desktop */}
-      <main className="mx-auto mt-3 max-w-[1440px] px-3 sm:px-5">
-        <div
-          ref={mainGridRef}
-          className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[0.95fr_1.35fr_1fr]"
-        >
-          {/* LEFT COLUMN: Today's Plan + Reminders + Daily Journal (EVEN BALANCE) */}
-          <div className="bento-col flex flex-col gap-4">
-            {isVisible('todos') && (
-              <TodosWidget
-                todos={state.todos}
-                mode="en-de"
-                editMode={editMode}
-                widgetSize="2x2"
-                onCycleSize={() => store.cycleWidgetSize('todos')}
-                onMove={(d) => store.moveWidgetOrder('todos', d)}
-                onUpsert={store.upsertTodo}
-                onToggle={store.toggleTodo}
-                onDelete={store.deleteTodo}
-                onClearDone={store.clearDoneTodos}
-              />
-            )}
-
-            {isVisible('reminders') && (
-              <RemindersWidget
-                reminders={state.reminders}
-                editMode={editMode}
-                widgetSize="2x1"
-                onCycleSize={() => store.cycleWidgetSize('reminders')}
-                onMove={(d) => store.moveWidgetOrder('reminders', d)}
-                onUpsert={store.upsertReminder}
-                onSnooze={store.snoozeReminder}
-                onDelete={store.deleteReminder}
-              />
-            )}
-
-            {isVisible('journal') && (
-              <JournalWidget
-                journal={todayJournal}
-                editMode={editMode}
-                widgetSize="2x1"
-                onCycleSize={() => store.cycleWidgetSize('journal')}
-                onMove={(d) => store.moveWidgetOrder('journal', d)}
-                onChangeField={store.updateJournalField}
-              />
-            )}
-          </div>
-
-          {/* CENTER COLUMN: Exam CRUD + Clock/Focus + NotebookLM Studio Panel */}
-          <div className="bento-col order-first flex flex-col gap-4 lg:order-none">
-            <ExamCountdowns
-              exams={state.exams}
-              now={now}
-              onSaveExam={store.saveExam}
-              onDeleteExam={store.deleteExam}
-            />
-
-            <CenterClockWidget
-              now={now}
-              dailyPct={dynamicDailyPct}
-              pomodoro={pomodoro}
-              onTogglePomo={() => setPomodoro((p) => ({ ...p, running: !p.running }))}
-              onResetPomo={() =>
-                setPomodoro((p) => ({ ...p, running: false, secondsLeft: p.totalSeconds }))
-              }
-              onSelectPomoPreset={(mins, label) =>
-                setPomodoro({
-                  secondsLeft: mins * 60,
-                  totalSeconds: mins * 60,
-                  running: false,
-                  label,
-                })
-              }
-              onOpenPureFullscreen={openPureClockFS}
-            />
-
-            <StudioFeaturePanel
-              counts={{
-                flashcards: state.flashcards.length,
-                drafts: state.drafts.length,
-                mocks: state.mockSessions.length,
-                dsa: osData.dsaProblems.length,
-                ml: osData.mlItems.length,
-                research: osData.researchItems.length,
-                courses: osData.courses.length,
-                notes: osData.notes.length,
-              }}
-              onOpen={(m) => {
-                setQuizFullscreen(false);
-                setActiveModal(m);
-              }}
-            />
-          </div>
-
-          {/* RIGHT COLUMN: Gamified Daily Vocab & Flashcards + Dynamic Daily Skill Targets */}
-          <div className="bento-col flex flex-col gap-4">
-            {isVisible('vocab') && (
-              <DailyVocabWidget
-                flashcards={state.flashcards}
-                languages={osData.languages}
-                xp={osData.flashcardXP}
-                soundEnabled={soundEnabled}
-                editMode={editMode}
-                widgetSize="2x2"
-                onCycleSize={() => store.cycleWidgetSize('vocab')}
-                onMove={(d) => store.moveWidgetOrder('vocab', d)}
-                onGainXP={(delta) =>
-                  setOsData((prev) => ({ ...prev, flashcardXP: prev.flashcardXP + delta }))
-                }
-                onOpenStudio={() => {
-                  setQuizFullscreen(false);
-                  setActiveModal('quiz');
-                }}
-                onRecordResult={store.recordFlashcardResult}
-              />
-            )}
-
-            {isVisible('skills') && (
-              <DynamicSkillsWidget
-                skills={osData.dailySkills}
-                streakCount={state.settings.streakCount}
-                editMode={editMode}
-                widgetSize="2x2"
-                soundEnabled={soundEnabled}
-                onCycleSize={() => store.cycleWidgetSize('skills')}
-                onMove={(d) => store.moveWidgetOrder('skills', d)}
-                onChangeSkills={(dailySkills) =>
-                  setOsData((prev) => ({ ...prev, dailySkills }))
-                }
-              />
-            )}
-          </div>
-        </div>
-      </main>
-
-      {/* Floating Glassmorphic MacBook Dock (GSAP Magnification) */}
+      {/* Floating Glassmorphic Dock (Todos + Studios + Settings + All Apps) */}
       {unlocked && (
         <MacDock
           activeModal={activeModal}
+          pendingTodosCount={pendingTodosCount}
           onSelect={(target) => {
             if (target === 'home') {
               setActiveModal(null);
@@ -710,6 +597,164 @@ export function App() {
                     : 'max-h-[88vh] w-full max-w-[740px] p-6'
               }`}
             >
+              {activeModal === 'todos' && (
+                <div className="space-y-3">
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setActiveModal(null)}
+                      className="chip-btn px-2.5 py-1.5"
+                      aria-label="Close Todos"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <TodosWidget
+                    todos={state.todos}
+                    mode="en-de"
+                    editMode={false}
+                    widgetSize="2x2"
+                    onCycleSize={() => store.cycleWidgetSize('todos')}
+                    onMove={(d) => store.moveWidgetOrder('todos', d)}
+                    onUpsert={store.upsertTodo}
+                    onToggle={store.toggleTodo}
+                    onDelete={store.deleteTodo}
+                    onClearDone={store.clearDoneTodos}
+                  />
+                </div>
+              )}
+
+              {activeModal === 'apps' && (
+                <AppsLauncherModal
+                  exams={state.exams}
+                  pendingTodos={pendingTodosCount}
+                  now={now}
+                  onSelect={(target) => {
+                    if (target === 'focus') {
+                      setActiveModal(null);
+                      openPureClockFS();
+                      return;
+                    }
+                    if (target === 'lockscreen') {
+                      setActiveModal(null);
+                      openLockScreen();
+                      return;
+                    }
+                    setQuizFullscreen(false);
+                    setActiveModal(target);
+                  }}
+                  onClose={() => setActiveModal(null)}
+                />
+              )}
+
+              {activeModal === 'reminders' && (
+                <div className="space-y-3">
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setActiveModal(null)}
+                      className="chip-btn px-2.5 py-1.5"
+                      aria-label="Close Reminders"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <RemindersWidget
+                    reminders={state.reminders}
+                    editMode={false}
+                    widgetSize="2x2"
+                    onCycleSize={() => store.cycleWidgetSize('reminders')}
+                    onMove={(d) => store.moveWidgetOrder('reminders', d)}
+                    onUpsert={store.upsertReminder}
+                    onSnooze={store.snoozeReminder}
+                    onDelete={store.deleteReminder}
+                  />
+                </div>
+              )}
+
+              {activeModal === 'journal' && (
+                <div className="space-y-3">
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setActiveModal(null)}
+                      className="chip-btn px-2.5 py-1.5"
+                      aria-label="Close Journal"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <JournalWidget
+                    journal={todayJournal}
+                    editMode={false}
+                    widgetSize="2x2"
+                    onCycleSize={() => store.cycleWidgetSize('journal')}
+                    onMove={(d) => store.moveWidgetOrder('journal', d)}
+                    onChangeField={store.updateJournalField}
+                  />
+                </div>
+              )}
+
+              {activeModal === 'vocab' && (
+                <div className="space-y-3">
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setActiveModal(null)}
+                      className="chip-btn px-2.5 py-1.5"
+                      aria-label="Close Daily Vocab"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <DailyVocabWidget
+                    flashcards={state.flashcards}
+                    languages={osData.languages}
+                    xp={osData.flashcardXP}
+                    soundEnabled={soundEnabled}
+                    editMode={false}
+                    widgetSize="2x2"
+                    onCycleSize={() => store.cycleWidgetSize('vocab')}
+                    onMove={(d) => store.moveWidgetOrder('vocab', d)}
+                    onGainXP={(delta) =>
+                      setOsData((prev) => ({ ...prev, flashcardXP: prev.flashcardXP + delta }))
+                    }
+                    onOpenStudio={() => {
+                      setQuizFullscreen(false);
+                      setActiveModal('quiz');
+                    }}
+                    onRecordResult={store.recordFlashcardResult}
+                  />
+                </div>
+              )}
+
+              {activeModal === 'skills' && (
+                <div className="space-y-3">
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setActiveModal(null)}
+                      className="chip-btn px-2.5 py-1.5"
+                      aria-label="Close Daily Skills"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <DynamicSkillsWidget
+                    skills={osData.dailySkills}
+                    streakCount={state.settings.streakCount}
+                    editMode={false}
+                    widgetSize="2x2"
+                    soundEnabled={soundEnabled}
+                    onCycleSize={() => store.cycleWidgetSize('skills')}
+                    onMove={(d) => store.moveWidgetOrder('skills', d)}
+                    onChangeSkills={(dailySkills) =>
+                      setOsData((prev) => ({ ...prev, dailySkills }))
+                    }
+                  />
+                </div>
+              )}
+
               {activeModal === 'quiz' && (
                 <FlashcardsWorkspace
                   cards={state.flashcards}
@@ -762,9 +807,38 @@ export function App() {
                   settings={state.settings}
                   dailyPct={dynamicDailyPct}
                   queuedCount={store.queuedCount}
+                  isOnline={store.isOnline}
                   syncing={store.syncing}
                   realtimeStatus={store.realtimeStatus}
                   lastSyncedAt={store.lastSyncedAt}
+                  vantaEnabled={vantaEnabled}
+                  ambientActive={ambientActive}
+                  googleConnected={googleConnected}
+                  autoSync1h={autoSync1h}
+                  isBrowserFullscreen={isBrowserFullscreen}
+                  homePrefs={homePrefs}
+                  onUpdateHomePrefs={updateHomePrefs}
+                  onToggleTheme={() =>
+                    store.setTheme(state.settings.theme === 'dark' ? 'light' : 'dark')
+                  }
+                  onToggleVanta={() => setVantaEnabled((v) => !v)}
+                  onToggleAmbient={() => {
+                    const on = ambientAudio.toggle();
+                    setAmbientActive(on);
+                    showToast(on ? 'Brown Noise focus audio ON' : 'Ambient audio OFF');
+                  }}
+                  onToggleBrowserFullscreen={toggleBrowserFullscreen}
+                  onManualSyncAndToggle1h={handleManualSyncAndToggle1h}
+                  onOpenGoogle={() => setActiveModal('google')}
+                  onOpenWidgets={() => setActiveModal('widgets')}
+                  onLockGate={() => {
+                    setActiveModal(null);
+                    setUnlocked(false);
+                  }}
+                  onOpenLockScreen={() => {
+                    setActiveModal(null);
+                    openLockScreen();
+                  }}
                   onSyncNow={store.syncNow}
                   onUpdateGoals={store.updateSkillGoals}
                   onSetIdleLock={store.setIdleLockMinutes}

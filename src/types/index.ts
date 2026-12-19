@@ -2,6 +2,12 @@ export type Theme = 'dark' | 'light';
 export type LangMode = 'en-de' | 'en' | 'de';
 export type ClockFace = 'digital' | 'analog' | 'pomodoro';
 export type ModalType =
+  | 'todos'
+  | 'apps'
+  | 'reminders'
+  | 'journal'
+  | 'vocab'
+  | 'skills'
   | 'quiz'
   | 'lab'
   | 'mocks'
@@ -16,6 +22,17 @@ export type ModalType =
   | 'google'
   | 'widgets'
   | null;
+export type HomeMode = 'chill' | 'work';
+
+export interface HomePreferences {
+  homeMode: HomeMode;
+  clock24h: boolean;
+  clockScale: number; // 0.75 to 1.25
+  clockOpacity: number; // 0.35 to 1.0
+  showSeconds: boolean;
+  nightDim: number; // 0 to 0.65
+  showExamsChip: boolean;
+}
 export type WidgetSize = '1x1' | '2x1' | '2x2';
 
 export interface ExamItem {
