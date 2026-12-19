@@ -349,23 +349,39 @@ export function App() {
   }, [store, showToast]);
 
   // Automatically advance & sync streak to Supabase when custom daily skills reach >= 70% / 100%
+  const advanceStreakRef = useRef(store.advanceStreakIfEligible);
+  const markReminderTriggeredRef = useRef(store.markReminderTriggered);
+  advanceStreakRef.current = store.advanceStreakIfEligible;
+  markReminderTriggeredRef.current = store.markReminderTriggered;
+
   useEffect(() => {
     if (!unlocked) return;
     if (dynamicDailyPct >= 70 && state.settings.lastStreakDate !== studyDateKey) {
-      store.advanceStreakIfEligible(dynamicDailyPct);
+      advanceStreakRef.current(dynamicDailyPct);
     }
-  }, [unlocked, dynamicDailyPct, state.settings.lastStreakDate, studyDateKey, store]);
+  }, [unlocked, dynamicDailyPct, state.settings.lastStreakDate, studyDateKey]);
 
   // Check timed reminders, timed todos & daily streak alarms (12PM, 5PM, 8PM, 11PM) every 5 seconds
+  // Uses LOCAL date/time (fixes IST 12AM-5:30AM UTC mismatch!) + range matching for 10m, 5m & exact-time alarms
   useEffect(() => {
     if (!unlocked) return;
     const STREAK_ALARM_TIMES = ['12:00', '17:00', '20:00', '23:00'];
 
+    const getLocalDateIso = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+    const getMinutesUntil = (hhmm: string, nowDate: Date) => {
+      const [hh, mm] = hhmm.split(':').map(Number);
+      if (Number.isNaN(hh) || Number.isNaN(mm)) return 9999;
+      const target = new Date(nowDate);
+      target.setHours(hh, mm, 0, 0);
+      return (target.getTime() - nowDate.getTime()) / 60_000;
+    };
+
     const checkAlarms = () => {
       const current = new Date();
       const nowHHMM = formatHHMMOffset(current, 0);
-      const tenMinLaterHHMM = formatHHMMOffset(current, 10);
-      const todayIso = current.toISOString().slice(0, 10);
+      const todayIso = getLocalDateIso(current);
 
       // Daily streak completion reminders at 12 PM, 5 PM, 8 PM, 11 PM (dismiss only, no snooze)
       if (STREAK_ALARM_TIMES.includes(nowHHMM) && dynamicDailyPct < 100) {
@@ -394,31 +410,53 @@ export function App() {
         const meta = osData.reminderMeta?.[r.id];
         const dateMatches = !meta?.date || meta.date === todayIso;
         if (!dateMatches) continue;
+        const diffMins = getMinutesUntil(r.remind_time, current);
 
-        // 10-minute heads-up
-        const huKey = `rem_10_${r.id}_${todayIso}_${r.remind_time}`;
-        if (r.remind_time === tenMinLaterHHMM && !triggeredHeadsUpRef.current.has(huKey)) {
-          triggeredHeadsUpRef.current.add(huKey);
-          showToast(`⏰ In 10 min (${r.remind_time}): ${r.label}`, 'default');
+        // 10-minute heads-up (window: 5 < diff <= 10)
+        const hu10Key = `rem_10_${r.id}_${todayIso}_${r.remind_time}`;
+        if (diffMins > 5 && diffMins <= 10 && !triggeredHeadsUpRef.current.has(hu10Key)) {
+          triggeredHeadsUpRef.current.add(hu10Key);
+          showToast(`⏰ In ~${Math.ceil(diffMins)} min (${r.remind_time}): ${r.label}`, 'default');
           if (soundEnabled) playChime('pop');
           void showSystemNotification({
-            title: `In 10 minutes · ${r.remind_time}`,
+            title: `In ~${Math.ceil(diffMins)} min · ${r.remind_time}`,
             body: meta?.notes ? `${r.label} — ${meta.notes}` : r.label,
-            tag: huKey,
+            tag: hu10Key,
           });
         }
 
-        // Exact-time looping alarm
-        if (r.remind_time === nowHHMM && r.triggered_date !== todayIso) {
+        // 5-minute heads-up (window: 0 < diff <= 5)
+        const hu5Key = `rem_5_${r.id}_${todayIso}_${r.remind_time}`;
+        if (diffMins > 0 && diffMins <= 5 && !triggeredHeadsUpRef.current.has(hu5Key)) {
+          triggeredHeadsUpRef.current.add(hu5Key);
+          showToast(`⚡ In ${Math.ceil(diffMins)} min (${r.remind_time}): ${r.label}`, 'alert');
+          if (soundEnabled) playChime('success');
+          void showSystemNotification({
+            title: `⚡ ${Math.ceil(diffMins)} min left · ${r.remind_time}`,
+            body: meta?.notes ? `${r.label} — ${meta.notes}` : r.label,
+            tag: hu5Key,
+            requireInteraction: true,
+          });
+        }
+
+        // Exact-time looping alarm (window: -2 <= diff <= 0)
+        const exactKey = `rem_exact_${r.id}_${todayIso}_${r.remind_time}`;
+        if (
+          diffMins <= 0 &&
+          diffMins >= -2 &&
+          r.triggered_date !== todayIso &&
+          !triggeredTodoAlarmsRef.current.has(exactKey)
+        ) {
+          triggeredTodoAlarmsRef.current.add(exactKey);
           setActiveAlarm({ id: r.id, kind: 'reminder', time: r.remind_time, label: r.label });
           if (soundEnabled) alarmEngine.start();
           void showSystemNotification({
             title: `🔔 Alarm · ${r.remind_time}`,
             body: meta?.notes ? `${r.label} — ${meta.notes}` : r.label,
-            tag: `rem_alarm_${r.id}_${todayIso}`,
+            tag: exactKey,
             requireInteraction: true,
           });
-          store.markReminderTriggered(r.id, todayIso);
+          markReminderTriggeredRef.current(r.id, todayIso);
           return;
         }
       }
@@ -429,30 +467,45 @@ export function App() {
         if (!meta?.dueTime) continue;
         const dateMatches = !meta.dueDate || meta.dueDate === todayIso;
         if (!dateMatches) continue;
+        const diffMins = getMinutesUntil(meta.dueTime, current);
 
         // 10-minute heads-up
-        const huKey = `todo_10_${t.id}_${todayIso}_${meta.dueTime}`;
-        if (meta.dueTime === tenMinLaterHHMM && !triggeredHeadsUpRef.current.has(huKey)) {
-          triggeredHeadsUpRef.current.add(huKey);
-          showToast(`⏰ Task in 10 min (${meta.dueTime}): ${t.title}`, 'default');
+        const hu10Key = `todo_10_${t.id}_${todayIso}_${meta.dueTime}`;
+        if (diffMins > 5 && diffMins <= 10 && !triggeredHeadsUpRef.current.has(hu10Key)) {
+          triggeredHeadsUpRef.current.add(hu10Key);
+          showToast(`⏰ Task in ~${Math.ceil(diffMins)} min (${meta.dueTime}): ${t.title}`, 'default');
           if (soundEnabled) playChime('pop');
           void showSystemNotification({
-            title: `Task in 10 min · ${meta.dueTime}`,
+            title: `Task in ~${Math.ceil(diffMins)} min · ${meta.dueTime}`,
             body: meta.notes ? `${t.title} — ${meta.notes}` : t.title,
-            tag: huKey,
+            tag: hu10Key,
+          });
+        }
+
+        // 5-minute heads-up
+        const hu5Key = `todo_5_${t.id}_${todayIso}_${meta.dueTime}`;
+        if (diffMins > 0 && diffMins <= 5 && !triggeredHeadsUpRef.current.has(hu5Key)) {
+          triggeredHeadsUpRef.current.add(hu5Key);
+          showToast(`⚡ Task in ${Math.ceil(diffMins)} min (${meta.dueTime}): ${t.title}`, 'alert');
+          if (soundEnabled) playChime('success');
+          void showSystemNotification({
+            title: `⚡ Task in ${Math.ceil(diffMins)} min · ${meta.dueTime}`,
+            body: meta.notes ? `${t.title} — ${meta.notes}` : t.title,
+            tag: hu5Key,
+            requireInteraction: true,
           });
         }
 
         // Exact-time looping alarm
         const alarmKey = `${t.id}_${todayIso}_${meta.dueTime}`;
-        if (meta.dueTime === nowHHMM && !triggeredTodoAlarmsRef.current.has(alarmKey)) {
+        if (diffMins <= 0 && diffMins >= -2 && !triggeredTodoAlarmsRef.current.has(alarmKey)) {
           triggeredTodoAlarmsRef.current.add(alarmKey);
           setActiveAlarm({ id: t.id, kind: 'todo', time: meta.dueTime, label: t.title });
           if (soundEnabled) alarmEngine.start();
           void showSystemNotification({
             title: `🔔 Task Alarm · ${meta.dueTime}`,
             body: meta.notes ? `${t.title} — ${meta.notes}` : t.title,
-            tag: `todo_alarm_${t.id}_${todayIso}`,
+            tag: alarmKey,
             requireInteraction: true,
           });
           return;
@@ -469,9 +522,7 @@ export function App() {
     osData.reminderMeta,
     osData.todoMeta,
     dynamicDailyPct,
-    state.settings.lastStreakDate,
     soundEnabled,
-    store,
     showToast,
   ]);
 

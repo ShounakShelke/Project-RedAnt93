@@ -24,6 +24,7 @@ import {
 import { RedAntLogo } from './RedAntLogo';
 import { formatReadableDate } from '../lib/dateUtils';
 import {
+  alarmEngine,
   getNotificationPermission,
   requestNotificationPermission,
   showSystemNotification,
@@ -688,6 +689,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   ? 'Alerts Blocked'
                   : 'Enable Alerts'}
             </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={async () => {
+              const perm =
+                getNotificationPermission() === 'granted'
+                  ? 'granted'
+                  : await requestNotificationPermission();
+              setNotifPerm(perm);
+              alarmEngine.start();
+              if (perm === 'granted') {
+                await showSystemNotification({
+                  title: '🔔 Test Alarm · Project RedAnt93',
+                  body: '5/10-min heads-up alerts and looping alarms are working on this device!',
+                  tag: 'redant93_test_alarm',
+                  requireInteraction: true,
+                });
+              }
+              setTimeout(() => alarmEngine.stop(), 2800);
+            }}
+            className="chip-btn justify-center py-2 text-[11.5px] border-amber-400/50 text-amber-300"
+          >
+            <span>Test Alarm</span>
           </button>
 
           <button
