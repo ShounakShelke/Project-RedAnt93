@@ -19,11 +19,13 @@ import type {
   WritingDraft,
 } from '../types';
 
-const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() || '';
+const supabaseUrl =
+  (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ||
+  'https://qkaqdautwirzgmtsmwgt.supabase.co';
 const supabaseAnonKey =
   (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim() ||
   (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined)?.trim() ||
-  '';
+  'sb_publishable_-uLRt3Xnc79lr-C1d659Kg__By92H2j';
 
 export const isSupabaseConfigured = Boolean(
   supabaseUrl &&
