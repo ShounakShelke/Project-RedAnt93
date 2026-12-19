@@ -79,6 +79,27 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
     widgetScreenOpen ? 'widgets' : 'lock'
   );
   const inputRef = useRef<HTMLInputElement>(null);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (widgetScreenOpen || e.touches.length !== 1) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('nav, input, textarea, button, a')) return;
+    swipeStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || widgetScreenOpen || e.changedTouches.length !== 1) return;
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    // Clear right-to-left horizontal swipe opens Widgets screen
+    if (dx < -70 && Math.abs(dy) < 60) {
+      setActiveTopToggle('widgets');
+      onOpenWidgetScreen();
+    }
+  };
 
   const rawHours = now.getHours();
   const displayHours = prefs.clock24h
@@ -124,7 +145,11 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
   const pomoSec = String(pomodoro.secondsLeft % 60).padStart(2, '0');
 
   return (
-    <div className="relative flex min-h-screen flex-col justify-between px-4 pb-28 pt-5 sm:px-7 sm:pt-6">
+    <div
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
+      className="relative flex min-h-screen flex-col justify-between px-4 pb-28 pt-5 sm:px-7 sm:pt-6"
+    >
       {/* Top Minimal Corner Controls (macOS Liquid Glass) */}
       <div className="relative z-40 flex items-start justify-between gap-2 sm:gap-3">
         {/* Top-Left: 2-Mode Toggle Pill — Icon-only on Mobile, Icon+Text on Desktop + Brand under toggle */}
