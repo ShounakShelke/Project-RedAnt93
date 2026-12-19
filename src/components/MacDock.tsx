@@ -3,15 +3,14 @@ import gsap from 'gsap';
 import {
   Activity,
   BarChart3,
+  BellRing,
   BookOpen,
-  Code2,
+  CheckSquare,
   FlaskConical,
-  GraduationCap,
-  Home,
   Layers,
   LayoutGrid,
+  NotebookPen,
   SlidersHorizontal,
-  Timer,
 } from 'lucide-react';
 import type { ModalType } from '../types';
 
@@ -24,21 +23,10 @@ interface MacDockProps {
 
 const MCML_URL = 'https://shounakshelke.github.io/Project-McLM/';
 
-/** Ditto Apple Notes-style icon matching the Better-Tab reference screenshot */
-const AppleNotesIcon: React.FC = () => (
-  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <rect x="3" y="2.5" width="18" height="19" rx="4.5" fill="#F8FAFC" />
-    <path d="M3 7C3 4.51472 5.01472 2.5 7.5 2.5H16.5C18.9853 2.5 21 4.51472 21 7V8H3V7Z" fill="#FACC15" />
-    <line x1="6.5" y1="11.5" x2="17.5" y2="11.5" stroke="#CBD5E1" strokeWidth="1.4" strokeLinecap="round" />
-    <line x1="6.5" y1="14.7" x2="17.5" y2="14.7" stroke="#CBD5E1" strokeWidth="1.4" strokeLinecap="round" />
-    <line x1="6.5" y1="17.9" x2="13.5" y2="17.9" stroke="#CBD5E1" strokeWidth="1.4" strokeLinecap="round" />
-  </svg>
-);
-
 type DockItem =
   | {
       kind: 'modal';
-      id: ModalType | 'home' | 'focus';
+      id: ModalType;
       label: string;
       color: string;
       icon: React.ComponentType<{ className?: string }>;
@@ -53,15 +41,13 @@ type DockItem =
     };
 
 const DOCK_ITEMS: DockItem[] = [
-  { kind: 'modal', id: 'home', label: 'Desktop', color: '#8ceaef', icon: Home },
-  { kind: 'modal', id: 'focus', label: 'Focus Mode', color: '#fb7185', icon: Timer },
-  { kind: 'modal', id: 'notes', label: 'Notes', color: '#facc15', icon: AppleNotesIcon },
+  { kind: 'modal', id: 'todos', label: 'Todos', color: '#34d399', icon: CheckSquare },
+  { kind: 'modal', id: 'reminders', label: 'Reminders', color: '#fbbf24', icon: BellRing },
+  { kind: 'modal', id: 'notes', label: 'Notes', color: '#c084fc', icon: NotebookPen },
   { kind: 'modal', id: 'quiz', label: 'Flashcards', color: '#facc15', icon: Layers },
   { kind: 'modal', id: 'mocks', label: 'Exams', color: '#f472b6', icon: BookOpen },
-  { kind: 'modal', id: 'dsa', label: 'Python DSA', color: '#38bdf8', icon: Code2 },
   { kind: 'link', id: 'mcml', label: 'McML', color: '#34d399', href: MCML_URL, icon: Activity },
   { kind: 'modal', id: 'research', label: 'Research', color: '#2dd4bf', icon: FlaskConical },
-  { kind: 'modal', id: 'semester', label: 'Semester', color: '#fb923c', icon: GraduationCap },
   { kind: 'modal', id: 'log', label: 'Analytics', color: '#38bdf8', icon: BarChart3 },
   { kind: 'modal', id: 'apps', label: 'Studio', color: '#a78bfa', icon: LayoutGrid },
   { kind: 'modal', id: 'settings', label: 'Settings', color: '#94a3b8', icon: SlidersHorizontal },
@@ -132,9 +118,7 @@ export const MacDock: React.FC<MacDockProps> = ({
       >
         {DOCK_ITEMS.map((item) => {
           const Icon = item.icon;
-          const isActive =
-            item.kind === 'modal' &&
-            (item.id === 'home' ? activeModal === null : activeModal === item.id);
+          const isActive = item.kind === 'modal' && activeModal === item.id;
 
           const commonClass =
             'group relative grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] transition-colors active:scale-95 hover:border-[var(--border-active)]';
@@ -185,7 +169,7 @@ export const MacDock: React.FC<MacDockProps> = ({
             >
               <Icon className="h-[19px] w-[19px]" />
               {tooltip}
-              {item.id === 'home' && pendingTodosCount > 0 && (
+              {item.id === 'todos' && pendingTodosCount > 0 && (
                 <span className="absolute -right-1 -top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-rose-500 px-1 font-mono text-[9px] font-bold text-white shadow">
                   {pendingTodosCount > 99 ? '99+' : pendingTodosCount}
                 </span>

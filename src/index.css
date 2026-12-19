@@ -19,9 +19,10 @@
   --ink: #3d1c4f;
   --ink-2: #624275;
   --ink-3: #7d5e8f;
-  --surface: rgba(255, 252, 244, 0.9);
-  --surface-hover: rgba(255, 254, 250, 0.97);
-  --surface-elevated: #ffffff;
+  --glass-opacity: 0.72;
+  --surface: rgba(255, 252, 244, var(--glass-opacity));
+  --surface-hover: rgba(255, 254, 250, min(0.98, calc(var(--glass-opacity) + 0.14)));
+  --surface-elevated: rgba(255, 255, 255, min(0.98, calc(var(--glass-opacity) + 0.16)));
   --surface-sub: rgba(247, 211, 123, 0.26);
   --border: rgba(255, 255, 255, 0.9);
   --border-outer: rgba(61, 28, 79, 0.13);
@@ -58,9 +59,9 @@ html.dark {
   --ink: #f4f7fc;
   --ink-2: #a6b4cc;
   --ink-3: #7685a3;
-  --surface: rgba(13, 19, 34, 0.72);
-  --surface-hover: rgba(20, 30, 52, 0.86);
-  --surface-elevated: rgba(24, 36, 62, 0.94);
+  --surface: rgba(13, 19, 34, var(--glass-opacity));
+  --surface-hover: rgba(20, 30, 52, min(0.96, calc(var(--glass-opacity) + 0.16)));
+  --surface-elevated: rgba(24, 36, 62, min(0.98, calc(var(--glass-opacity) + 0.2)));
   --surface-sub: rgba(46, 74, 209, 0.14);
   --border: rgba(140, 234, 239, 0.22);
   --border-outer: rgba(140, 234, 239, 0.14);

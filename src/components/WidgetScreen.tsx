@@ -23,6 +23,7 @@ import type {
   DailySkillItem,
   ExamItem,
   FlashcardItem,
+  MindNote,
   ModalType,
   ReminderItem,
   TodoItem,
@@ -60,7 +61,7 @@ const WIDGET_CATALOG: Array<{
   { kind: 'reminders', label: 'Reminders', desc: 'Timed study alerts', defaultSize: '1x1' },
   { kind: 'skills', label: 'Daily Skills', desc: 'Skill target progress bars', defaultSize: '2x1' },
   { kind: 'vocab', label: 'Daily Vocab', desc: 'Hourly flashcard preview', defaultSize: '1x1' },
-  { kind: 'journal', label: 'Journal Note', desc: 'Latest daily reflection', defaultSize: '1x1' },
+  { kind: 'journal', label: 'Notes', desc: 'Latest synced note', defaultSize: '1x1' },
 ];
 
 const SIZES: WidgetBoardSize[] = ['1x1', '2x1', '1x2', '2x2'];
@@ -102,6 +103,7 @@ interface WidgetScreenProps {
   skills: DailySkillItem[];
   flashcards: FlashcardItem[];
   journal: DailyJournalLog;
+  notes?: MindNote[];
   onToggleTodo: (id: string) => void;
   onTogglePomo: () => void;
   onResetPomo: () => void;
@@ -121,6 +123,7 @@ export const WidgetScreen: React.FC<WidgetScreenProps> = ({
   skills,
   flashcards,
   journal,
+  notes = [],
   onToggleTodo,
   onTogglePomo,
   onResetPomo,
@@ -440,24 +443,33 @@ export const WidgetScreen: React.FC<WidgetScreenProps> = ({
           </button>
         );
 
-      case 'journal':
+      case 'journal': {
+        const latestNote = [...notes].sort(
+          (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        )[0];
         return (
           <button
             type="button"
-            onClick={() => !editing && onOpenModal('journal')}
+            onClick={() => !editing && onOpenModal('notes')}
             className="flex h-full w-full flex-col text-left"
           >
             <div className="mb-1.5 flex items-center justify-between">
-              <span className="font-display text-sm font-bold text-[var(--ink)]">Journal</span>
-              <span className="rounded-md bg-white/10 px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-[var(--accent)]">
-                {journal.mood}
+              <span className="font-display text-sm font-bold text-[var(--ink)]">Notes</span>
+              <span className="rounded-md bg-[var(--accent-soft)] px-1.5 py-0.5 font-mono text-[9.5px] uppercase text-[var(--accent)]">
+                {notes.length} {notes.length === 1 ? 'Note' : 'Notes'}
               </span>
             </div>
-            <p className="line-clamp-3 text-[11.5px] leading-relaxed text-[var(--ink-2)]">
-              {journal.morning_note || journal.night_note || 'Tap to jot down your daily reflection.'}
+            <div className="text-[12.5px] font-semibold text-[var(--ink)] line-clamp-1">
+              {latestNote?.title?.trim() || (latestNote ? 'New note' : 'No notes yet')}
+            </div>
+            <p className="mt-1 line-clamp-3 text-[11.5px] leading-relaxed text-[var(--ink-2)]">
+              {latestNote?.content?.trim() ||
+                journal.morning_note ||
+                'Tap to open Notes and start writing.'}
             </p>
           </button>
         );
+      }
     }
   };
 

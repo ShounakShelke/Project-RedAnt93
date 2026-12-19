@@ -768,6 +768,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               className="w-full accent-[var(--accent)]"
             />
           </label>
+
+          <label className="space-y-1 text-[11px] sm:col-span-2">
+            <div className="flex justify-between text-[var(--ink-2)]">
+              <span>Liquid Glass Transparency (All Widgets, Dock &amp; Notes)</span>
+              <span className="font-mono">{Math.round((homePrefs.glassOpacity ?? 0.72) * 100)}%</span>
+            </div>
+            <input
+              type="range"
+              min={0.2}
+              max={0.95}
+              step={0.05}
+              value={homePrefs.glassOpacity ?? 0.72}
+              onChange={(e) => onUpdateHomePrefs({ glassOpacity: Number(e.target.value) })}
+              className="w-full accent-[var(--accent)]"
+            />
+          </label>
         </div>
       </div>
 

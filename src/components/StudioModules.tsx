@@ -642,17 +642,19 @@ export const NotesModal: React.FC<NotesModalProps> = ({ notes, onChange, onClose
   };
 
   return (
-    <div className="flex h-[min(78vh,640px)] w-full flex-col overflow-hidden rounded-[26px] border border-white/15 bg-[#1a2228]/78 text-white shadow-[0_30px_90px_rgba(0,0,0,0.55)] backdrop-blur-3xl sm:flex-row">
+    <div
+      className="glass flex h-[min(78vh,640px)] w-full flex-col overflow-hidden rounded-[26px] border border-[var(--border-outer)] text-[var(--ink)] shadow-[0_30px_90px_rgba(0,0,0,0.45)] backdrop-blur-3xl sm:flex-row"
+    >
       {/* Left Sidebar */}
-      <aside className="flex w-full shrink-0 flex-col border-b border-white/10 bg-black/15 p-4 sm:w-[250px] sm:border-b-0 sm:border-r">
+      <aside className="flex w-full shrink-0 flex-col border-b border-[var(--border-outer)] bg-[var(--surface-sub)] p-4 sm:w-[250px] sm:border-b-0 sm:border-r">
         <div className="mb-4 flex items-center justify-between px-1">
-          <h2 className="font-display text-[20px] font-bold tracking-tight text-white">Notes</h2>
+          <h2 className="font-display text-[20px] font-bold tracking-tight text-[var(--ink)]">Notes</h2>
           <button
             type="button"
             onClick={createNote}
             title="New note"
             aria-label="New note"
-            className="grid h-8 w-8 place-items-center rounded-full bg-white/12 text-white transition hover:bg-white/22 active:scale-95"
+            className="grid h-8 w-8 place-items-center rounded-full border border-[var(--border-outer)] bg-[var(--surface-elevated)] text-[var(--ink)] transition hover:border-[var(--accent)] hover:text-[var(--accent)] active:scale-95"
           >
             <Plus className="h-4 w-4" />
           </button>
@@ -663,7 +665,7 @@ export const NotesModal: React.FC<NotesModalProps> = ({ notes, onChange, onClose
             <button
               type="button"
               onClick={createNote}
-              className="rounded-xl border border-dashed border-white/20 px-3 py-4 text-center text-xs text-white/55 hover:border-white/40 hover:text-white/80"
+              className="rounded-xl border border-dashed border-[var(--border-outer)] px-3 py-4 text-center text-xs text-[var(--ink-3)] hover:border-[var(--accent)] hover:text-[var(--ink)]"
             >
               Tap + to create your first note
             </button>
@@ -678,8 +680,8 @@ export const NotesModal: React.FC<NotesModalProps> = ({ notes, onChange, onClose
                   onClick={() => setSelectedId(n.id)}
                   className={`w-full rounded-xl px-3.5 py-2.5 text-left transition ${
                     isSelected
-                      ? 'bg-white/18 text-white shadow-sm'
-                      : 'text-white/80 hover:bg-white/8'
+                      ? 'border border-[var(--border-active)] bg-[var(--accent-soft)] text-[var(--ink)] shadow-sm'
+                      : 'border border-transparent text-[var(--ink-2)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1.5">
@@ -687,10 +689,10 @@ export const NotesModal: React.FC<NotesModalProps> = ({ notes, onChange, onClose
                       {n.title.trim() || 'New note'}
                     </span>
                     {n.starred && (
-                      <Star className="h-3 w-3 shrink-0 fill-amber-300 text-amber-300" />
+                      <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-400" />
                     )}
                   </div>
-                  <div className="mt-0.5 flex items-center gap-2 text-[11.5px] text-white/55">
+                  <div className="mt-0.5 flex items-center gap-2 text-[11.5px] text-[var(--ink-3)]">
                     <span className="shrink-0">{formatShortTime(n.updatedAt)}</span>
                     <span className="truncate">{preview}</span>
                   </div>
@@ -712,11 +714,11 @@ export const NotesModal: React.FC<NotesModalProps> = ({ notes, onChange, onClose
                 onClick={() => updateActive({ starred: !active.starred })}
                 title={active.starred ? 'Unstar note' : 'Star note'}
                 aria-label="Toggle star"
-                className="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white/75 transition hover:bg-white/20 hover:text-amber-300"
+                className="grid h-8 w-8 place-items-center rounded-full border border-[var(--border-outer)] bg-[var(--surface-sub)] text-[var(--ink-2)] transition hover:border-amber-400/50 hover:text-amber-400"
               >
                 <Star
                   className={`h-3.5 w-3.5 ${
-                    active.starred ? 'fill-amber-300 text-amber-300' : ''
+                    active.starred ? 'fill-amber-400 text-amber-400' : ''
                   }`}
                 />
               </button>
@@ -725,7 +727,7 @@ export const NotesModal: React.FC<NotesModalProps> = ({ notes, onChange, onClose
                 onClick={deleteActive}
                 title="Delete note"
                 aria-label="Delete note"
-                className="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white/65 transition hover:bg-rose-500/30 hover:text-rose-200"
+                className="grid h-8 w-8 place-items-center rounded-full border border-[var(--border-outer)] bg-[var(--surface-sub)] text-[var(--ink-2)] transition hover:border-rose-400/50 hover:text-rose-400"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -736,7 +738,7 @@ export const NotesModal: React.FC<NotesModalProps> = ({ notes, onChange, onClose
             onClick={onClose}
             title="Close Notes"
             aria-label="Close Notes"
-            className="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white/80 transition hover:bg-white/20 hover:text-white"
+            className="grid h-8 w-8 place-items-center rounded-full border border-[var(--border-outer)] bg-[var(--surface-sub)] text-[var(--ink)] transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -749,25 +751,25 @@ export const NotesModal: React.FC<NotesModalProps> = ({ notes, onChange, onClose
               value={active.title}
               onChange={(e) => updateActive({ title: e.target.value })}
               placeholder="Title"
-              className="w-full bg-transparent pr-28 font-display text-[28px] font-bold leading-tight tracking-tight text-white placeholder:text-white/40 focus:outline-none sm:text-[32px]"
+              className="w-full bg-transparent pr-28 font-display text-[28px] font-bold leading-tight tracking-tight text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none sm:text-[32px]"
             />
-            <div className="mt-1.5 text-[12px] text-white/55">
+            <div className="mt-1.5 text-[12px] text-[var(--ink-3)]">
               {formatFullTimestamp(active.updatedAt)}
             </div>
             <textarea
               value={active.content}
               onChange={(e) => updateActive({ content: e.target.value })}
               placeholder="Start writing..."
-              className="mt-5 w-full flex-1 resize-none bg-transparent text-[15px] leading-relaxed text-white/90 placeholder:text-white/35 focus:outline-none"
+              className="mt-5 w-full flex-1 resize-none bg-transparent text-[15px] leading-relaxed text-[var(--ink)] placeholder:text-[var(--ink-3)] focus:outline-none"
             />
           </>
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-white/55">
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-[var(--ink-3)]">
             <p className="text-sm">No note selected</p>
             <button
               type="button"
               onClick={createNote}
-              className="rounded-full bg-white/15 px-4 py-2 text-xs font-semibold text-white hover:bg-white/25"
+              className="chip-btn accent rounded-full px-4 py-2 text-xs font-semibold"
             >
               + Create Note
             </button>

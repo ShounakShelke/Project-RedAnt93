@@ -50,6 +50,7 @@ const DEFAULT_HOME_PREFS: HomePreferences = {
   nightDim: 0,
   showExamsChip: true,
   dockScale: 0.95,
+  glassOpacity: 0.72,
 };
 
 function loadHomePrefs(): HomePreferences {
@@ -182,6 +183,12 @@ export function App() {
     isApplyingRemoteOsRef.current = true;
     setOsData((prev) => ({ ...prev, ...remoteOs }));
   }, [state.settings.widgetLayout, osData.osUpdatedAt]);
+
+  // Apply global Liquid Glass transparency slider to all widgets, dock, notes & modals
+  useEffect(() => {
+    const alpha = Math.max(0.2, Math.min(0.95, homePrefs.glassOpacity ?? 0.72));
+    document.documentElement.style.setProperty('--glass-opacity', String(alpha));
+  }, [homePrefs.glassOpacity]);
 
   // Persist BetterTab-style homepage appearance preferences
   useEffect(() => {
@@ -343,10 +350,15 @@ export function App() {
     };
   }, [unlocked, state.settings.idleLockMinutes, lockScreenOpen, openLockScreen]);
 
-  // Keyboard shortcuts: Option+L (Lock Screen), Option+W (Widgets), Esc (close)
+  // Keyboard shortcuts: Option+L (Lock Screen), Option+W (Widgets), Option+A (Fullscreen toggle), Esc (close)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (unlocked && e.altKey && !e.metaKey && !e.ctrlKey) {
+        if (e.code === 'KeyA') {
+          e.preventDefault();
+          toggleBrowserFullscreen();
+          return;
+        }
         if (e.code === 'KeyL') {
           e.preventDefault();
           openLockScreen();
@@ -376,7 +388,7 @@ export function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [unlocked, pureClockFSOpen, lockScreenOpen, activeModal, widgetScreenOpen, openLockScreen]);
+  }, [unlocked, pureClockFSOpen, lockScreenOpen, activeModal, widgetScreenOpen, openLockScreen, toggleBrowserFullscreen]);
 
   const openPureClockFS = () => {
     setPureClockFSOpen(true);
@@ -635,6 +647,7 @@ export function App() {
             skills={osData.dailySkills}
             flashcards={state.flashcards}
             journal={todayJournal}
+            notes={osData.notes}
             onToggleTodo={store.toggleTodo}
             onTogglePomo={() => setPomodoro((p) => ({ ...p, running: !p.running }))}
             onResetPomo={() =>

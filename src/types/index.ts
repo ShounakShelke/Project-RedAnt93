@@ -33,6 +33,7 @@ export interface HomePreferences {
   nightDim: number; // 0 to 0.65
   showExamsChip: boolean;
   dockScale: number; // 0.8 to 1.35
+  glassOpacity?: number; // 0.25 to 0.95
 }
 
 export type WidgetBoardShape = 'squircle' | 'pill' | 'sharp';
