@@ -622,6 +622,32 @@ export function useRedAntStore(onToast: (msg: string, tone?: 'default' | 'alert'
     [commitState, syncSettings]
   );
 
+  const syncRemoteOSBundle = useCallback(
+    (payload: Record<string, unknown>) => {
+      const cleanLayout = stateRef.current.settings.widgetLayout.filter(
+        (w) => w.id !== '__os_bundle__'
+      );
+      const nextLayout = [
+        ...cleanLayout,
+        {
+          id: '__os_bundle__',
+          column: 'left' as const,
+          size: '1x1' as const,
+          order: 999,
+          ...payload,
+        },
+      ] as unknown as WidgetConfig[];
+      const nextSettings = {
+        ...stateRef.current.settings,
+        widgetLayout: nextLayout,
+        updated_at: new Date().toISOString(),
+      };
+      commitState((prev) => ({ ...prev, settings: nextSettings }));
+      syncSettings(nextSettings);
+    },
+    [commitState, syncSettings]
+  );
+
   const cycleWidgetSize = useCallback(
     (widgetId: string) => {
       const order: WidgetSize[] = ['1x1', '2x1', '2x2'];
@@ -698,7 +724,7 @@ export function useRedAntStore(onToast: (msg: string, tone?: 'default' | 'alert'
       const saved: TodoItem = existing
         ? { ...existing, title: todo.title, link: todo.link, lang: todo.lang, updated_at: now }
         : {
-            id: uid('todo'),
+            id: todo.id || uid('todo'),
             title: todo.title,
             link: todo.link,
             lang: todo.lang,
@@ -787,7 +813,7 @@ export function useRedAntStore(onToast: (msg: string, tone?: 'default' | 'alert'
             updated_at: now,
           }
         : {
-            id: uid('rem'),
+            id: rem.id || uid('rem'),
             remind_time: rem.remind_time,
             label: rem.label,
             triggered_date: '',
@@ -1373,6 +1399,7 @@ export function useRedAntStore(onToast: (msg: string, tone?: 'default' | 'alert'
     setIdleLockMinutes,
     cycleWidgetSize,
     moveWidgetOrder,
+    syncRemoteOSBundle,
     saveExam,
     deleteExam,
     upsertTodo,

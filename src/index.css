@@ -565,6 +565,15 @@ html.dark .chip-btn.accent {
   animation: jiggle 0.34s ease-in-out infinite;
 }
 
+/* Hide scrollbar for mobile horizontally-scrollable dock */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;

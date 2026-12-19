@@ -6,6 +6,7 @@ import { AppsLauncherModal } from './components/AppsLauncherModal';
 import { type PomodoroState } from './components/CenterClockWidget';
 import { DailyVocabWidget } from './components/DailyVocabWidget';
 import { DynamicSkillsWidget } from './components/DynamicSkillsWidget';
+import { ExamCountdowns } from './components/ExamCountdowns';
 import { FlashcardsWorkspace } from './components/FlashcardsWorkspace';
 import { LockScreen, PureClockFullscreen } from './components/LockScreen';
 import { MacDock } from './components/MacDock';
@@ -32,8 +33,9 @@ import { VantaBackground } from './components/VantaBackground';
 import { WidgetScreen } from './components/WidgetScreen';
 import { WritingSpeakingLab } from './components/WritingSpeakingLab';
 import { useRedAntStore } from './hooks/useRedAntStore';
+import { uid } from './lib/dateUtils';
 import { isGoogleConnected } from './lib/googleSync';
-import { ambientAudio } from './lib/soundAndFx';
+import { ambientAudio, playChime } from './lib/soundAndFx';
 import { loadOSData, saveOSData, type RedAntOSData } from './lib/workspaceData';
 import type { HomePreferences, ModalType, ReminderItem, SecurityAlertInfo } from './types';
 
@@ -142,10 +144,44 @@ export function App() {
     );
   }, [osData.dailySkills, store.dailyPct]);
 
-  // Persist OS data (custom skills, DSA, ML, Research, Courses, Notes, XP)
+  // Track triggered timed-todo alarms + single-DB cross-device OS sync
+  const triggeredTodoAlarmsRef = useRef<Set<string>>(new Set());
+  const osSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastAppliedRemoteOsTsRef = useRef<string>('');
+  const isApplyingRemoteOsRef = useRef(false);
+
+  // Persist OS data locally + push to single Supabase DB (debounced) for Phone <-> MacBook sync
   useEffect(() => {
     saveOSData(osData);
-  }, [osData]);
+    if (isApplyingRemoteOsRef.current) {
+      isApplyingRemoteOsRef.current = false;
+      return;
+    }
+    if (!unlocked) return;
+    if (osSyncTimerRef.current) clearTimeout(osSyncTimerRef.current);
+    osSyncTimerRef.current = setTimeout(() => {
+      const ts = osData.osUpdatedAt || new Date().toISOString();
+      lastAppliedRemoteOsTsRef.current = ts;
+      store.syncRemoteOSBundle({ osData: { ...osData, osUpdatedAt: ts } });
+    }, 800);
+    return () => {
+      if (osSyncTimerRef.current) clearTimeout(osSyncTimerRef.current);
+    };
+  }, [osData, unlocked, store]);
+
+  // Pull remote OS bundle whenever Supabase Realtime updates app_settings from another device
+  useEffect(() => {
+    const bundle = state.settings.widgetLayout.find((w) => w.id === '__os_bundle__') as
+      | (Record<string, unknown> & { osData?: RedAntOSData })
+      | undefined;
+    const remoteOs = bundle?.osData;
+    if (!remoteOs || !remoteOs.osUpdatedAt) return;
+    if (remoteOs.osUpdatedAt === lastAppliedRemoteOsTsRef.current) return;
+    if (osData.osUpdatedAt && remoteOs.osUpdatedAt <= osData.osUpdatedAt) return;
+    lastAppliedRemoteOsTsRef.current = remoteOs.osUpdatedAt;
+    isApplyingRemoteOsRef.current = true;
+    setOsData((prev) => ({ ...prev, ...remoteOs }));
+  }, [state.settings.widgetLayout, osData.osUpdatedAt]);
 
   // Persist BetterTab-style homepage appearance preferences
   useEffect(() => {
@@ -215,25 +251,49 @@ export function App() {
     showToast('Synced! Auto-syncing every 1 hour.', 'success');
   }, [store, showToast]);
 
-  // Check timed reminders every 5 seconds
+  // Check timed reminders & timed todos every 5 seconds for Home Screen alarms
   useEffect(() => {
     if (!unlocked) return;
-    const checkReminders = () => {
+    const checkAlarms = () => {
       const current = new Date();
       const hhmm = `${String(current.getHours()).padStart(2, '0')}:${String(current.getMinutes()).padStart(2, '0')}`;
       const todayIso = current.toISOString().slice(0, 10);
+
       for (const r of state.reminders) {
-        if (r.remind_time === hhmm && r.triggered_date !== todayIso) {
+        const meta = osData.reminderMeta?.[r.id];
+        const dateMatches = !meta?.date || meta.date === todayIso;
+        if (dateMatches && r.remind_time === hhmm && r.triggered_date !== todayIso) {
           setActiveReminderBanner(r);
+          if (soundEnabled) playChime('streak');
           store.markReminderTriggered(r.id, todayIso);
-          break;
+          return;
+        }
+      }
+
+      for (const t of state.todos) {
+        if (t.done) continue;
+        const meta = osData.todoMeta?.[t.id];
+        if (!meta?.dueTime) continue;
+        const dateMatches = !meta.dueDate || meta.dueDate === todayIso;
+        const alarmKey = `${t.id}_${todayIso}_${meta.dueTime}`;
+        if (dateMatches && meta.dueTime === hhmm && !triggeredTodoAlarmsRef.current.has(alarmKey)) {
+          triggeredTodoAlarmsRef.current.add(alarmKey);
+          setActiveReminderBanner({
+            id: t.id,
+            remind_time: meta.dueTime,
+            label: `Task: ${t.title}`,
+            triggered_date: todayIso,
+            created_at: t.created_at,
+          });
+          if (soundEnabled) playChime('streak');
+          return;
         }
       }
     };
-    checkReminders();
-    const t = setInterval(checkReminders, 5000);
+    checkAlarms();
+    const t = setInterval(checkAlarms, 5000);
     return () => clearInterval(t);
-  }, [unlocked, state.reminders, store]);
+  }, [unlocked, state.reminders, state.todos, osData.reminderMeta, osData.todoMeta, soundEnabled, store]);
 
   const requestLockFullscreen = useCallback(() => {
     const el = document.documentElement;
@@ -675,14 +735,29 @@ export function App() {
                   </div>
                   <TodosWidget
                     todos={state.todos}
-                    mode="en-de"
+                    todoMeta={osData.todoMeta || {}}
                     editMode={false}
                     widgetSize="2x2"
                     onCycleSize={() => store.cycleWidgetSize('todos')}
                     onMove={(d) => store.moveWidgetOrder('todos', d)}
-                    onUpsert={store.upsertTodo}
+                    onUpsert={(todo, meta) => {
+                      const id = todo.id || uid('todo');
+                      store.upsertTodo({ ...todo, id });
+                      setOsData((prev) => ({
+                        ...prev,
+                        todoMeta: { ...(prev.todoMeta || {}), [id]: meta },
+                        osUpdatedAt: new Date().toISOString(),
+                      }));
+                    }}
                     onToggle={store.toggleTodo}
-                    onDelete={store.deleteTodo}
+                    onDelete={(id) => {
+                      store.deleteTodo(id);
+                      setOsData((prev) => {
+                        const nextMeta = { ...(prev.todoMeta || {}) };
+                        delete nextMeta[id];
+                        return { ...prev, todoMeta: nextMeta, osUpdatedAt: new Date().toISOString() };
+                      });
+                    }}
                     onClearDone={store.clearDoneTodos}
                   />
                 </div>
@@ -725,13 +800,29 @@ export function App() {
                   </div>
                   <RemindersWidget
                     reminders={state.reminders}
+                    reminderMeta={osData.reminderMeta || {}}
                     editMode={false}
                     widgetSize="2x2"
                     onCycleSize={() => store.cycleWidgetSize('reminders')}
                     onMove={(d) => store.moveWidgetOrder('reminders', d)}
-                    onUpsert={store.upsertReminder}
+                    onUpsert={(rem, meta) => {
+                      const id = rem.id || uid('rem');
+                      store.upsertReminder({ ...rem, id });
+                      setOsData((prev) => ({
+                        ...prev,
+                        reminderMeta: { ...(prev.reminderMeta || {}), [id]: meta },
+                        osUpdatedAt: new Date().toISOString(),
+                      }));
+                    }}
                     onSnooze={store.snoozeReminder}
-                    onDelete={store.deleteReminder}
+                    onDelete={(id) => {
+                      store.deleteReminder(id);
+                      setOsData((prev) => {
+                        const nextMeta = { ...(prev.reminderMeta || {}) };
+                        delete nextMeta[id];
+                        return { ...prev, reminderMeta: nextMeta, osUpdatedAt: new Date().toISOString() };
+                      });
+                    }}
                   />
                 </div>
               )}
@@ -847,11 +938,40 @@ export function App() {
               )}
 
               {activeModal === 'mocks' && (
-                <MockTimersModal
-                  sessions={state.mockSessions}
-                  onCompleteMock={store.logMockSession}
-                  onClose={() => setActiveModal(null)}
-                />
+                <div className="space-y-5">
+                  <ExamCountdowns
+                    exams={state.exams.map((ex) => ({
+                      ...ex,
+                      category: ex.category || osData.examMeta?.[ex.id]?.category,
+                      color: ex.color || osData.examMeta?.[ex.id]?.color,
+                    }))}
+                    now={now}
+                    onSaveExam={(exam) => {
+                      store.saveExam(exam);
+                      setOsData((prev) => ({
+                        ...prev,
+                        examMeta: {
+                          ...(prev.examMeta || {}),
+                          [exam.id]: { category: exam.category, color: exam.color },
+                        },
+                        osUpdatedAt: new Date().toISOString(),
+                      }));
+                    }}
+                    onDeleteExam={(id) => {
+                      store.deleteExam(id);
+                      setOsData((prev) => {
+                        const nextMeta = { ...(prev.examMeta || {}) };
+                        delete nextMeta[id];
+                        return { ...prev, examMeta: nextMeta, osUpdatedAt: new Date().toISOString() };
+                      });
+                    }}
+                  />
+                  <MockTimersModal
+                    sessions={state.mockSessions}
+                    onCompleteMock={store.logMockSession}
+                    onClose={() => setActiveModal(null)}
+                  />
+                </div>
               )}
 
               {activeModal === 'log' && (

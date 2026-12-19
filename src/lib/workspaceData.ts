@@ -23,6 +23,10 @@ export interface RedAntOSData {
   detachedWidgets: string[];
   widgetPositions: Record<string, { x: number; y: number }>;
   hiddenWidgets: string[];
+  todoMeta: Record<string, { notes?: string; dueDate?: string; dueTime?: string }>;
+  reminderMeta: Record<string, { date?: string; notes?: string }>;
+  examMeta: Record<string, { category?: string; color?: string }>;
+  osUpdatedAt?: string;
 }
 
 export function getDefaultDailySkills(dateKey = getStudyDateKey()): DailySkillItem[] {
@@ -243,6 +247,9 @@ export function loadOSData(): RedAntOSData {
         detachedWidgets: [],
         widgetPositions: {},
         hiddenWidgets: [],
+        todoMeta: {},
+        reminderMeta: {},
+        examMeta: {},
       };
     }
     const parsed = JSON.parse(raw) as Partial<RedAntOSData>;
@@ -268,6 +275,10 @@ export function loadOSData(): RedAntOSData {
       detachedWidgets: Array.isArray(parsed.detachedWidgets) ? parsed.detachedWidgets : [],
       widgetPositions: parsed.widgetPositions || {},
       hiddenWidgets: Array.isArray(parsed.hiddenWidgets) ? parsed.hiddenWidgets : [],
+      todoMeta: parsed.todoMeta || {},
+      reminderMeta: parsed.reminderMeta || {},
+      examMeta: parsed.examMeta || {},
+      osUpdatedAt: parsed.osUpdatedAt,
     };
   } catch {
     return {
@@ -282,6 +293,9 @@ export function loadOSData(): RedAntOSData {
       detachedWidgets: [],
       widgetPositions: {},
       hiddenWidgets: [],
+      todoMeta: {},
+      reminderMeta: {},
+      examMeta: {},
     };
   }
 }

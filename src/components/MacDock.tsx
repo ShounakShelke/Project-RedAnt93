@@ -4,50 +4,58 @@ import {
   BarChart3,
   BookOpen,
   BrainCircuit,
-  CheckSquare,
+  Code2,
   FlaskConical,
-  FolderOpen,
   GraduationCap,
+  Home,
   Layers,
+  LayoutGrid,
   NotebookPen,
-  PenTool,
   Settings2,
+  Timer,
 } from 'lucide-react';
 import type { ModalType } from '../types';
 
 interface MacDockProps {
   activeModal: ModalType;
-  pendingTodosCount: number;
-  dockScale: number;
+  pendingTodosCount?: number;
+  dockScale?: number;
   onSelect: (target: ModalType | 'home' | 'focus') => void;
 }
 
-const DOCK_APPS: Array<{
-  id: ModalType;
+const DOCK_ITEMS: Array<{
+  id: ModalType | 'home' | 'focus';
   label: string;
   color: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  { id: 'todos', label: 'Todos', color: '#38bdf8', icon: CheckSquare },
-  { id: 'quiz', label: 'Flashcards', color: '#f59e0b', icon: Layers },
-  { id: 'lab', label: 'Writing Lab', color: '#14b8a6', icon: PenTool },
-  { id: 'mocks', label: 'Exams', color: '#f43f5e', icon: BookOpen },
-  { id: 'mldl', label: 'ML / LLM', color: '#8b5cf6', icon: BrainCircuit },
-  { id: 'research', label: 'Research', color: '#10b981', icon: FlaskConical },
-  { id: 'semester', label: 'Semester', color: '#f97316', icon: GraduationCap },
-  { id: 'notes', label: 'Notes', color: '#d946ef', icon: NotebookPen },
-  { id: 'log', label: 'Analytics', color: 'var(--accent)', icon: BarChart3 },
+  { id: 'home', label: 'Desktop', color: '#8ceaef', icon: Home },
+  { id: 'focus', label: 'Focus Mode', color: '#fb7185', icon: Timer },
+  { id: 'quiz', label: 'Flashcards', color: '#facc15', icon: Layers },
+  { id: 'mocks', label: 'Exams', color: '#f472b6', icon: BookOpen },
+  { id: 'dsa', label: 'Python DSA', color: '#38bdf8', icon: Code2 },
+  { id: 'mldl', label: 'ML / LLM', color: '#a78bfa', icon: BrainCircuit },
+  { id: 'research', label: 'Research', color: '#34d399', icon: FlaskConical },
+  { id: 'semester', label: 'Semester', color: '#fb923c', icon: GraduationCap },
+  { id: 'notes', label: 'Notes', color: '#c084fc', icon: NotebookPen },
+  { id: 'log', label: 'Analytics', color: '#2dd4bf', icon: BarChart3 },
+  { id: 'widgets', label: 'Widgets', color: '#60a5fa', icon: LayoutGrid },
+  { id: 'settings', label: 'Settings', color: '#94a3b8', icon: Settings2 },
 ];
 
 export const MacDock: React.FC<MacDockProps> = ({
   activeModal,
-  pendingTodosCount,
-  dockScale,
+  pendingTodosCount = 0,
+  dockScale = 1,
   onSelect,
 }) => {
   const dockRef = useRef<HTMLDivElement>(null);
 
+  const canHover =
+    typeof window !== 'undefined' && window.matchMedia?.('(hover: hover)').matches;
+
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!canHover) return;
     const dock = dockRef.current;
     if (!dock) return;
     const buttons = dock.querySelectorAll<HTMLButtonElement>('[data-dock-item]');
@@ -55,10 +63,10 @@ export const MacDock: React.FC<MacDockProps> = ({
       const rect = btn.getBoundingClientRect();
       const centerX = rect.left + rect.width / 2;
       const dist = Math.abs(e.clientX - centerX);
-      const maxDist = 115;
+      const maxDist = 110;
       const ratio = Math.max(0, 1 - dist / maxDist);
-      const scale = 1 + ratio * 0.28;
-      const y = -ratio * 8;
+      const scale = 1 + ratio * 0.42;
+      const y = -ratio * 10;
       gsap.to(btn, {
         scale,
         y,
@@ -70,6 +78,7 @@ export const MacDock: React.FC<MacDockProps> = ({
   };
 
   const handleMouseLeave = () => {
+    if (!canHover) return;
     const dock = dockRef.current;
     if (!dock) return;
     const buttons = dock.querySelectorAll<HTMLButtonElement>('[data-dock-item]');
@@ -83,144 +92,59 @@ export const MacDock: React.FC<MacDockProps> = ({
   };
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-3">
-      <div
+    <div className="pointer-events-none fixed inset-x-0 bottom-2.5 z-50 flex justify-center px-2 sm:bottom-3 sm:px-3">
+      <nav
+        ref={dockRef}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+        aria-label="Project RedAnt93 Dock"
+        className="mac-dock no-scrollbar pointer-events-auto flex max-w-[calc(100vw-1rem)] items-center gap-1.5 overflow-x-auto overscroll-x-contain rounded-2xl px-2 py-2 sm:gap-2 sm:overflow-visible sm:px-3"
         style={{
-          transform: `scale(${dockScale})`,
-          transformOrigin: 'center bottom',
-          transition: 'transform 0.24s cubic-bezier(0.22, 1, 0.36, 1)',
+          WebkitOverflowScrolling: 'touch',
+          scrollSnapType: 'x proximity',
+          transform: dockScale !== 1 ? `scale(${dockScale})` : undefined,
+          transformOrigin: 'bottom center',
         }}
       >
-        <nav
-          ref={dockRef}
-          onMouseMove={handleMouseMove}
-          onMouseLeave={handleMouseLeave}
-          aria-label="Project RedAnt93 Dock"
-          className="liquid-dock pointer-events-auto flex max-w-[96vw] items-center gap-1.5 overflow-x-auto rounded-[22px] px-3 py-2 pb-2.5 sm:gap-2 sm:overflow-visible sm:px-3.5 sm:py-2.5 sm:pb-3"
-        >
-          {DOCK_APPS.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeModal === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                data-dock-item
-                onClick={() => onSelect(isActive ? 'home' : item.id)}
-                title={item.label}
-                aria-label={item.label}
-                className="group relative grid h-10 w-10 shrink-0 place-items-center sm:h-[44px] sm:w-[44px]"
-              >
-                {/* Theme-harmonized macOS glass squircle icon */}
+        {DOCK_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const isActive =
+            item.id === 'home' ? activeModal === null : activeModal === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              data-dock-item
+              onClick={() => onSelect(item.id)}
+              title={item.label}
+              aria-label={item.label}
+              className="group relative grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] transition-colors active:scale-95 hover:border-[var(--border-active)]"
+              style={{
+                color: isActive ? item.color : undefined,
+                boxShadow: isActive ? `0 0 18px -4px ${item.color}` : undefined,
+                scrollSnapAlign: 'center',
+              }}
+            >
+              <Icon className="h-[19px] w-[19px]" />
+              {/* Tooltip (desktop hover only) */}
+              <span className="pointer-events-none absolute -top-9 left-1/2 hidden -translate-x-1/2 whitespace-nowrap rounded-lg border border-[var(--border-outer)] bg-[var(--surface-elevated)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--ink)] opacity-0 shadow-lg transition-opacity group-hover:opacity-100 sm:block">
+                {item.label}
+              </span>
+              {item.id === 'home' && pendingTodosCount > 0 && (
+                <span className="absolute -right-1 -top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-rose-500 px-1 font-mono text-[9px] font-bold text-white shadow">
+                  {pendingTodosCount > 99 ? '99+' : pendingTodosCount}
+                </span>
+              )}
+              {isActive && (
                 <span
-                  className="app-icon-squircle grid h-full w-full place-items-center border border-[var(--border-outer)] transition-all"
-                  style={{
-                    background: isActive
-                      ? `color-mix(in srgb, ${item.color} 22%, var(--surface))`
-                      : 'color-mix(in srgb, var(--surface) 72%, transparent)',
-                    color: item.color,
-                    borderColor: isActive
-                      ? `color-mix(in srgb, ${item.color} 55%, transparent)`
-                      : undefined,
-                    boxShadow: isActive
-                      ? `0 8px 20px -6px color-mix(in srgb, ${item.color} 55%, transparent), inset 0 1px 0 var(--border)`
-                      : '0 6px 14px -6px rgba(0, 0, 0, 0.25), inset 0 1px 0 var(--border)',
-                    backdropFilter: 'blur(14px)',
-                  }}
-                >
-                  <Icon className="relative z-10 h-[19px] w-[19px] sm:h-[20px] sm:w-[20px]" />
-                </span>
-
-                {/* Pending Todos badge */}
-                {item.id === 'todos' && pendingTodosCount > 0 && (
-                  <span className="absolute -right-1 -top-1 z-20 grid h-4 min-w-[16px] place-items-center rounded-full bg-[var(--accent)] px-1 font-mono text-[9px] font-bold text-[#090d16] shadow-md">
-                    {pendingTodosCount > 9 ? '9+' : pendingTodosCount}
-                  </span>
-                )}
-
-                {/* Hover Tooltip */}
-                <span className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg border border-[var(--border-outer)] bg-[var(--surface-elevated)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--ink)] opacity-0 shadow-lg backdrop-blur-md transition-opacity group-hover:opacity-100">
-                  {item.label}
-                </span>
-
-                {/* Active indicator dot */}
-                {isActive && (
-                  <span
-                    className="absolute -bottom-1.5 h-1 w-1 rounded-full"
-                    style={{
-                      background: item.color,
-                      boxShadow: `0 0 8px ${item.color}`,
-                    }}
-                  />
-                )}
-              </button>
-            );
-          })}
-
-          {/* Theme-matched vertical glass divider */}
-          <span className="mx-1 h-7 w-[1px] shrink-0 bg-[var(--border-outer)]" />
-
-          {/* All Studios / Widget Folder button */}
-          <button
-            type="button"
-            data-dock-item
-            onClick={() => onSelect(activeModal === 'apps' ? 'home' : 'apps')}
-            title="All Studios & Apps"
-            aria-label="All Studios and Apps"
-            className="group relative grid h-10 w-10 shrink-0 place-items-center sm:h-[44px] sm:w-[44px]"
-          >
-            <span
-              className="app-icon-squircle grid h-full w-full place-items-center border text-white"
-              style={{
-                background: 'linear-gradient(155deg, var(--accent-2) 0%, var(--accent) 100%)',
-                borderColor: 'color-mix(in srgb, var(--accent) 55%, transparent)',
-                boxShadow:
-                  activeModal === 'apps'
-                    ? '0 8px 22px -4px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.5)'
-                    : '0 6px 14px -6px var(--accent-glow), inset 0 1px 0 rgba(255,255,255,0.35)',
-              }}
-            >
-              <FolderOpen className="relative z-10 h-[19px] w-[19px] drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)]" />
-            </span>
-            <span className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg border border-[var(--border-outer)] bg-[var(--surface-elevated)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--ink)] opacity-0 shadow-lg backdrop-blur-md transition-opacity group-hover:opacity-100">
-              All Studios
-            </span>
-            {activeModal === 'apps' && (
-              <span className="absolute -bottom-1.5 h-1 w-1 rounded-full bg-[var(--accent)]" />
-            )}
-          </button>
-
-          {/* Settings button */}
-          <button
-            type="button"
-            data-dock-item
-            onClick={() => onSelect(activeModal === 'settings' ? 'home' : 'settings')}
-            title="Settings & Controls"
-            aria-label="Settings"
-            className="group relative grid h-10 w-10 shrink-0 place-items-center sm:h-[44px] sm:w-[44px]"
-          >
-            <span
-              className="app-icon-squircle grid h-full w-full place-items-center border border-[var(--border-outer)] text-[var(--ink)]"
-              style={{
-                background:
-                  activeModal === 'settings'
-                    ? 'color-mix(in srgb, var(--accent) 20%, var(--surface))'
-                    : 'color-mix(in srgb, var(--surface) 72%, transparent)',
-                color: activeModal === 'settings' ? 'var(--accent)' : 'var(--ink-2)',
-                boxShadow: '0 6px 14px -6px rgba(0, 0, 0, 0.25), inset 0 1px 0 var(--border)',
-              }}
-            >
-              <Settings2 className="relative z-10 h-[19px] w-[19px]" />
-            </span>
-            <span className="pointer-events-none absolute -top-9 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-lg border border-[var(--border-outer)] bg-[var(--surface-elevated)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--ink)] opacity-0 shadow-lg backdrop-blur-md transition-opacity group-hover:opacity-100">
-              Settings
-            </span>
-            {activeModal === 'settings' && (
-              <span className="absolute -bottom-1.5 h-1 w-1 rounded-full bg-[var(--accent)]" />
-            )}
-          </button>
-        </nav>
-      </div>
+                  className="absolute -bottom-1 h-1 w-1 rounded-full"
+                  style={{ background: item.color }}
+                />
+              )}
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 };
