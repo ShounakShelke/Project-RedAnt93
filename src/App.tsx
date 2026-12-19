@@ -29,6 +29,7 @@ import {
 } from './components/StudioModules';
 import { TodosWidget } from './components/TodosWidget';
 import { VantaBackground } from './components/VantaBackground';
+import { WidgetScreen } from './components/WidgetScreen';
 import { WritingSpeakingLab } from './components/WritingSpeakingLab';
 import { useRedAntStore } from './hooks/useRedAntStore';
 import { isGoogleConnected } from './lib/googleSync';
@@ -46,6 +47,7 @@ const DEFAULT_HOME_PREFS: HomePreferences = {
   showSeconds: false,
   nightDim: 0,
   showExamsChip: true,
+  dockScale: 1.05,
 };
 
 function loadHomePrefs(): HomePreferences {
@@ -80,6 +82,7 @@ export function App() {
   const [quizFullscreen, setQuizFullscreen] = useState(false);
   const [lockScreenOpen, setLockScreenOpen] = useState(false);
   const [pureClockFSOpen, setPureClockFSOpen] = useState(false);
+  const [widgetScreenOpen, setWidgetScreenOpen] = useState(false);
   const [isBrowserFullscreen, setIsBrowserFullscreen] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const [homePrefs, setHomePrefs] = useState<HomePreferences>(() => loadHomePrefs());
@@ -504,6 +507,7 @@ export function App() {
         onToggleTheme={() => store.setTheme(state.settings.theme === 'dark' ? 'light' : 'dark')}
         onToggleBrowserFullscreen={toggleBrowserFullscreen}
         onOpenLockScreen={openLockScreen}
+        onOpenWidgetScreen={() => setWidgetScreenOpen(true)}
         onOpenPureClockFS={openPureClockFS}
         onOpenModal={(m) => {
           setQuizFullscreen(false);
@@ -515,11 +519,41 @@ export function App() {
         }
       />
 
-      {/* Floating Glassmorphic Dock (Todos + Studios + Settings + All Apps) */}
+      {/* Custom-Shape Liquid Glass Widget Screen */}
+      <AnimatePresence>
+        {widgetScreenOpen && (
+          <WidgetScreen
+            now={now}
+            clock24h={homePrefs.clock24h}
+            dailyPct={dynamicDailyPct}
+            streakCount={state.settings.streakCount}
+            pomodoro={pomodoro}
+            todos={state.todos}
+            reminders={state.reminders}
+            exams={state.exams}
+            skills={osData.dailySkills}
+            flashcards={state.flashcards}
+            journal={todayJournal}
+            onToggleTodo={store.toggleTodo}
+            onTogglePomo={() => setPomodoro((p) => ({ ...p, running: !p.running }))}
+            onResetPomo={() =>
+              setPomodoro((p) => ({ ...p, running: false, secondsLeft: p.totalSeconds }))
+            }
+            onOpenModal={(m) => {
+              setQuizFullscreen(false);
+              setActiveModal(m);
+            }}
+            onClose={() => setWidgetScreenOpen(false)}
+          />
+        )}
+      </AnimatePresence>
+
+      {/* Floating Apple-like Liquid Glass Dock (Todos + Studios + Settings + All Apps) */}
       {unlocked && (
         <MacDock
           activeModal={activeModal}
           pendingTodosCount={pendingTodosCount}
+          dockScale={homePrefs.dockScale ?? 1.05}
           onSelect={(target) => {
             if (target === 'home') {
               setActiveModal(null);
@@ -551,13 +585,15 @@ export function App() {
         )}
       </AnimatePresence>
 
-      {/* UNCHANGED Password-Protected Lock Screen & Animation */}
+      {/* Password-Protected Lock Screen (enlarged clock + date logo + Wake Lock) */}
       <AnimatePresence>
         {lockScreenOpen && (
           <LockScreen
             now={now}
             dailyPct={dynamicDailyPct}
             pomodoro={pomodoro}
+            clock24h={homePrefs.clock24h}
+            showSeconds={homePrefs.showSeconds}
             onRequestFullscreen={requestLockFullscreen}
             onUnlock={(alertInfo) => {
               closeLockScreen();

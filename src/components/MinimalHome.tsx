@@ -1,13 +1,11 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Briefcase,
-  Coffee,
-  Flame,
+  LayoutDashboard,
   LayoutGrid,
+  Lock,
   Maximize2,
   Minimize2,
-  Monitor,
   Moon,
   Pause,
   Play,
@@ -35,6 +33,7 @@ interface MinimalHomeProps {
   onToggleTheme: () => void;
   onToggleBrowserFullscreen: () => void;
   onOpenLockScreen: () => void;
+  onOpenWidgetScreen: () => void;
   onOpenPureClockFS: () => void;
   onOpenModal: (modal: ModalType) => void;
   onTogglePomo: () => void;
@@ -78,17 +77,15 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
   now,
   theme,
   prefs,
-  dailyPct,
-  streakCount,
   pomodoro,
   isBrowserFullscreen,
   todos,
   notes,
   exams,
-  onChangeMode,
   onToggleTheme,
   onToggleBrowserFullscreen,
   onOpenLockScreen,
+  onOpenWidgetScreen,
   onOpenPureClockFS,
   onOpenModal,
   onTogglePomo,
@@ -210,56 +207,33 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
   const pomoSec = String(pomodoro.secondsLeft % 60).padStart(2, '0');
 
   return (
-    <div className="relative flex min-h-screen flex-col justify-between px-4 pb-28 pt-5 sm:px-7 sm:pt-6">
-      {/* Top Minimal Corner Controls (BetterTab-inspired) */}
+    <div className="relative flex min-h-screen flex-col justify-between px-4 pb-32 pt-5 sm:px-7 sm:pt-6">
+      {/* Top Minimal Corner Controls (Liquid Glass) */}
       <div className="relative z-30 flex items-center justify-between gap-3">
-        {/* Top-Left: Chill / Work Mode Switcher Pill */}
-        <div
-          className="glass flex items-center gap-1 rounded-full p-1"
-          role="group"
-          aria-label="Workspace mode"
+        {/* Top-Left: Lock Screen Button (enlarges clock, keeps screen ON until unlocked) */}
+        <button
+          type="button"
+          onClick={onOpenLockScreen}
+          title="Enter Lock Screen (enlarged clock, keeps screen on)"
+          aria-label="Enter Lock Screen"
+          className="liquid-glass group flex items-center gap-2 rounded-full px-4 py-2 text-[12.5px] font-semibold text-[var(--ink)] transition-all hover:scale-[1.03] hover:border-[var(--border-active)] active:scale-[0.97]"
         >
-          {(['chill', 'work'] as const).map((mode) => {
-            const active = prefs.homeMode === mode;
-            return (
-              <button
-                key={mode}
-                type="button"
-                onClick={() => onChangeMode(mode)}
-                className={`relative flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
-                  active
-                    ? theme === 'dark'
-                      ? 'text-[#090d16]'
-                      : 'text-white'
-                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="home-mode-pill"
-                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                    className={`absolute inset-0 rounded-full ${
-                      theme === 'dark'
-                        ? 'bg-[#f4f7fc] shadow-[0_2px_14px_rgba(244,247,252,0.35)]'
-                        : 'bg-[#3d1c4f] shadow-[0_2px_12px_rgba(61,28,79,0.28)]'
-                    }`}
-                  />
-                )}
-                <span className="relative z-10 flex items-center gap-1.5">
-                  {mode === 'chill' ? (
-                    <Coffee className="h-3.5 w-3.5" />
-                  ) : (
-                    <Briefcase className="h-3.5 w-3.5" />
-                  )}
-                  <span className="capitalize">{mode}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
+          <Lock className="h-3.5 w-3.5 text-[var(--accent)] transition-transform group-hover:scale-110" />
+          <span>Lock Screen</span>
+        </button>
 
-        {/* Top-Right: Fullscreen, Lock Screen, Apps Grid, Theme Toggle */}
+        {/* Top-Right: Widget Screen, Fullscreen, Apps Grid, Theme Toggle */}
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenWidgetScreen}
+            title="Open Widget Screen (custom liquid glass cards)"
+            aria-label="Open Widget Screen"
+            className="liquid-glass grid h-10 w-10 place-items-center rounded-full text-[var(--ink)] transition-all hover:scale-105 hover:border-[var(--border-active)]"
+          >
+            <LayoutDashboard className="h-[17px] w-[17px] text-[var(--accent)]" />
+          </button>
+
           <button
             type="button"
             onClick={onToggleBrowserFullscreen}
@@ -269,7 +243,7 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
                 : 'Take Over Fullscreen (hide browser like Fn+F11)'
             }
             aria-label={isBrowserFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-            className={`glass grid h-10 w-10 place-items-center rounded-full text-[var(--ink)] transition-all hover:scale-105 hover:border-[var(--border-active)] ${
+            className={`liquid-glass grid h-10 w-10 place-items-center rounded-full text-[var(--ink)] transition-all hover:scale-105 hover:border-[var(--border-active)] ${
               isBrowserFullscreen ? 'border-[var(--accent)] text-[var(--accent)]' : ''
             }`}
           >
@@ -282,20 +256,10 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
 
           <button
             type="button"
-            onClick={onOpenLockScreen}
-            title="Lock Screen (24/7 focus lock)"
-            aria-label="Open Lock Screen"
-            className="glass grid h-10 w-10 place-items-center rounded-full text-[var(--ink)] transition-all hover:scale-105 hover:border-[var(--border-active)]"
-          >
-            <Monitor className="h-[17px] w-[17px]" />
-          </button>
-
-          <button
-            type="button"
             onClick={() => onOpenModal('apps')}
-            title="All Studios & Widgets"
+            title="All Studios & Apps"
             aria-label="Open Studios Launcher"
-            className="glass grid h-10 w-10 place-items-center rounded-full text-[var(--ink)] transition-all hover:scale-105 hover:border-[var(--border-active)]"
+            className="liquid-glass grid h-10 w-10 place-items-center rounded-full text-[var(--ink)] transition-all hover:scale-105 hover:border-[var(--border-active)]"
           >
             <LayoutGrid className="h-[17px] w-[17px]" />
           </button>
@@ -309,7 +273,7 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
                 : 'Switch to Cyber Midnight (Dark)'
             }
             aria-label="Toggle theme"
-            className="glass grid h-10 w-10 place-items-center rounded-full text-[var(--ink)] transition-all hover:scale-105 hover:border-[var(--border-active)]"
+            className="liquid-glass grid h-10 w-10 place-items-center rounded-full text-[var(--ink)] transition-all hover:scale-105 hover:border-[var(--border-active)]"
           >
             {theme === 'dark' ? (
               <Moon className="h-[17px] w-[17px] text-[#8ceaef]" />
@@ -320,7 +284,7 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
         </div>
       </div>
 
-      {/* Center Minimal Hero Clock */}
+      {/* Center Minimal Hero Clock (Bigger + Day & Date + Aligned with theme) */}
       <div className="pointer-events-none relative z-10 flex flex-1 flex-col items-center justify-center py-6 text-center">
         <motion.div
           initial={{ opacity: 0, y: 14 }}
@@ -328,7 +292,7 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
           transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
           className="pointer-events-auto flex flex-col items-center"
         >
-          <div className="mb-1 text-[clamp(15px,1.5vw,21px)] font-medium tracking-wide text-[var(--ink)]/90">
+          <div className="mb-1 text-[clamp(16px,1.7vw,24px)] font-medium tracking-wide text-[var(--ink)]/92">
             {dateStr}
           </div>
 
@@ -344,31 +308,31 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
             }}
           >
             <span
-              className="font-display text-[clamp(96px,22vw,260px)] font-bold tracking-[-0.045em] tabular-nums text-[var(--ink)] transition-opacity duration-300 group-hover:opacity-100"
+              className="font-display text-[clamp(108px,25vw,300px)] font-bold tracking-[-0.045em] tabular-nums text-[var(--ink)] transition-opacity duration-300 group-hover:opacity-100"
               style={{
                 textShadow:
                   theme === 'dark'
-                    ? '0 12px 48px rgba(46, 74, 209, 0.32), 0 0 80px rgba(140, 234, 239, 0.14)'
-                    : '0 12px 40px rgba(61, 28, 79, 0.16)',
+                    ? '0 14px 56px rgba(46, 74, 209, 0.36), 0 0 90px rgba(140, 234, 239, 0.16)'
+                    : '0 14px 44px rgba(61, 28, 79, 0.18)',
               }}
             >
               {displayHours}:{displayMinutes}
             </span>
             {prefs.showSeconds && (
-              <span className="ml-2 font-mono text-[clamp(22px,4vw,48px)] font-semibold text-[var(--accent)]">
+              <span className="ml-2.5 font-mono text-[clamp(24px,4.2vw,52px)] font-semibold text-[var(--accent)]">
                 {displaySeconds}
               </span>
             )}
             {!prefs.clock24h && !prefs.showSeconds && (
-              <span className="ml-2 self-end pb-[clamp(12px,2.8vw,34px)] font-mono text-[clamp(14px,1.8vw,22px)] font-semibold tracking-wider text-[var(--ink-2)]">
+              <span className="ml-2.5 self-end pb-[clamp(14px,3.2vw,42px)] font-mono text-[clamp(15px,2vw,26px)] font-semibold tracking-wider text-[var(--ink-2)]">
                 {ampm}
               </span>
             )}
           </button>
 
-          {/* Subtle Contextual Status Row (Work mode or running Pomodoro or Exam chip) */}
+          {/* Subtle Contextual Status Row (Running Pomodoro / Next Exam chip) */}
           <AnimatePresence>
-            {(prefs.homeMode === 'work' || pomodoro.running || (prefs.showExamsChip && nextExam)) && (
+            {(pomodoro.running || (prefs.showExamsChip && nextExam)) && (
               <motion.div
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -376,13 +340,9 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
                 transition={{ duration: 0.28 }}
                 className="mt-5 flex flex-wrap items-center justify-center gap-2"
               >
-                {(prefs.homeMode === 'work' || pomodoro.running) && (
-                  <div className="glass flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs">
-                    <Timer
-                      className={`h-3.5 w-3.5 text-[var(--accent)] ${
-                        pomodoro.running ? 'animate-pulse' : ''
-                      }`}
-                    />
+                {pomodoro.running && (
+                  <div className="liquid-glass flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs">
+                    <Timer className="h-3.5 w-3.5 animate-pulse text-[var(--accent)]" />
                     <span className="font-mono font-semibold tabular-nums text-[var(--ink)]">
                       {pomoMin}:{pomoSec}
                     </span>
@@ -409,28 +369,11 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
                   </div>
                 )}
 
-                {prefs.homeMode === 'work' && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenModal('skills')}
-                    className="glass flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs transition hover:border-[var(--border-active)]"
-                  >
-                    <Flame className="h-3.5 w-3.5 text-orange-400" />
-                    <span className="font-mono font-semibold text-[var(--ink)]">
-                      {streakCount}d
-                    </span>
-                    <span className="h-3 w-[1px] bg-[var(--border-outer)]" />
-                    <span className="font-mono font-semibold text-[var(--accent)]">
-                      {dailyPct}%
-                    </span>
-                  </button>
-                )}
-
                 {prefs.showExamsChip && nextExam && (
                   <button
                     type="button"
                     onClick={() => onOpenModal('mocks')}
-                    className="glass flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs transition hover:border-[var(--border-active)]"
+                    className="liquid-glass flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs transition hover:border-[var(--border-active)]"
                   >
                     <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
                     <span className="font-medium text-[var(--ink)]">{nextExam.name}</span>
@@ -508,7 +451,7 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
             onBlur={() => setTimeout(() => setSearchFocused(false), 120)}
             placeholder="Search"
             aria-label="Search studios, todos, notes, or Google"
-            className="glass w-full rounded-full py-2.5 pl-5 pr-11 text-[13px] font-medium text-[var(--ink)] placeholder:text-[var(--ink-2)] focus:border-[var(--border-active)] focus:outline-none"
+            className="liquid-glass w-full rounded-full py-3 pl-5 pr-11 text-[13.5px] font-medium text-[var(--ink)] placeholder:text-[var(--ink-2)] focus:border-[var(--border-active)] focus:outline-none"
           />
           {query ? (
             <button

@@ -704,7 +704,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="space-y-1 text-[11px]">
             <div className="flex justify-between text-[var(--ink-2)]">
               <span>Clock Size</span>
@@ -733,6 +733,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               step={0.05}
               value={homePrefs.clockOpacity}
               onChange={(e) => onUpdateHomePrefs({ clockOpacity: Number(e.target.value) })}
+              className="w-full accent-[var(--accent)]"
+            />
+          </label>
+
+          <label className="space-y-1 text-[11px]">
+            <div className="flex justify-between text-[var(--ink-2)]">
+              <span>Dock Size</span>
+              <span className="font-mono">{Math.round((homePrefs.dockScale ?? 1.05) * 100)}%</span>
+            </div>
+            <input
+              type="range"
+              min={0.8}
+              max={1.35}
+              step={0.05}
+              value={homePrefs.dockScale ?? 1.05}
+              onChange={(e) => onUpdateHomePrefs({ dockScale: Number(e.target.value) })}
               className="w-full accent-[var(--accent)]"
             />
           </label>

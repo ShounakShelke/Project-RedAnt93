@@ -32,6 +32,27 @@ export interface HomePreferences {
   showSeconds: boolean;
   nightDim: number; // 0 to 0.65
   showExamsChip: boolean;
+  dockScale: number; // 0.8 to 1.35
+}
+
+export type WidgetBoardShape = 'squircle' | 'pill' | 'sharp';
+export type WidgetBoardSize = '1x1' | '2x1' | '1x2' | '2x2';
+export type WidgetBoardKind =
+  | 'clock'
+  | 'todos'
+  | 'reminders'
+  | 'vocab'
+  | 'skills'
+  | 'exams'
+  | 'pomodoro'
+  | 'journal'
+  | 'streak';
+
+export interface WidgetBoardItem {
+  id: string;
+  kind: WidgetBoardKind;
+  size: WidgetBoardSize;
+  shape: WidgetBoardShape;
 }
 export type WidgetSize = '1x1' | '2x1' | '2x2';
 
