@@ -85,10 +85,10 @@ function shapeClass(shape: WidgetBoardShape): string {
 }
 
 function sizeClass(size: WidgetBoardSize): string {
-  if (size === '2x2') return 'col-span-2 row-span-2 min-h-[290px]';
-  if (size === '2x1') return 'col-span-2 row-span-1 min-h-[155px]';
-  if (size === '1x2') return 'col-span-1 row-span-2 min-h-[290px]';
-  return 'col-span-1 row-span-1 min-h-[155px]';
+  if (size === '2x2') return 'col-span-2 row-span-1 sm:row-span-2 min-h-[150px]';
+  if (size === '2x1') return 'col-span-2 row-span-1 min-h-[118px]';
+  if (size === '1x2') return 'col-span-1 row-span-1 sm:row-span-2 min-h-[150px]';
+  return 'col-span-1 row-span-1 min-h-[118px]';
 }
 
 interface WidgetScreenProps {
@@ -98,7 +98,9 @@ interface WidgetScreenProps {
   streakCount: number;
   pomodoro: PomodoroState;
   todos: TodoItem[];
+  todoMeta?: Record<string, { notes?: string; dueDate?: string; dueTime?: string }>;
   reminders: ReminderItem[];
+  reminderMeta?: Record<string, { date?: string; notes?: string }>;
   exams: ExamItem[];
   skills: DailySkillItem[];
   flashcards: FlashcardItem[];
@@ -118,7 +120,9 @@ export const WidgetScreen: React.FC<WidgetScreenProps> = ({
   streakCount,
   pomodoro,
   todos,
+  todoMeta = {},
   reminders,
+  reminderMeta = {},
   exams,
   skills,
   flashcards,
@@ -308,10 +312,10 @@ export const WidgetScreen: React.FC<WidgetScreenProps> = ({
                     key={t.id}
                     type="button"
                     onClick={() => !editing && onToggleTodo(t.id)}
-                    className="flex items-center gap-2 rounded-xl bg-white/10 px-2.5 py-1.5 text-left text-xs transition hover:bg-white/15"
+                    className="flex items-start gap-2 rounded-xl bg-white/10 px-2.5 py-2 text-left text-xs transition hover:bg-white/15"
                   >
                     <span
-                      className={`grid h-4 w-4 shrink-0 place-items-center rounded border ${
+                      className={`mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border ${
                         t.done
                           ? 'border-[var(--accent)] bg-[var(--accent)] text-[#090d16]'
                           : 'border-[var(--ink-3)]'
@@ -319,13 +323,27 @@ export const WidgetScreen: React.FC<WidgetScreenProps> = ({
                     >
                       {t.done && <Check className="h-3 w-3 stroke-[3]" />}
                     </span>
-                    <span
-                      className={`truncate ${
-                        t.done ? 'text-[var(--ink-3)] line-through' : 'text-[var(--ink)]'
-                      }`}
-                    >
-                      {t.title}
-                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div
+                        className={`break-words font-medium leading-snug ${
+                          t.done ? 'text-[var(--ink-3)] line-through' : 'text-[var(--ink)]'
+                        }`}
+                      >
+                        {t.title}
+                      </div>
+                      {(todoMeta[t.id]?.dueDate || todoMeta[t.id]?.dueTime) && (
+                        <div className="mt-0.5 font-mono text-[10px] font-semibold text-[var(--accent)]">
+                          {todoMeta[t.id]?.dueDate || ''}
+                          {todoMeta[t.id]?.dueDate && todoMeta[t.id]?.dueTime ? ' · ' : ''}
+                          {todoMeta[t.id]?.dueTime || ''}
+                        </div>
+                      )}
+                      {todoMeta[t.id]?.notes && (
+                        <div className="mt-0.5 line-clamp-1 text-[10.5px] text-[var(--ink-2)]">
+                          {todoMeta[t.id]?.notes}
+                        </div>
+                      )}
+                    </div>
                   </button>
                 ))}
               </div>
@@ -372,12 +390,25 @@ export const WidgetScreen: React.FC<WidgetScreenProps> = ({
               <div className="my-auto text-center text-xs text-[var(--ink-3)]">No alerts</div>
             ) : (
               <div className="space-y-1.5">
-                {reminders.slice(0, 2).map((r) => (
-                  <div key={r.id} className="truncate rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px]">
-                    <span className="font-mono font-bold text-[var(--accent)]">{r.remind_time}</span>{' '}
-                    {r.label}
-                  </div>
-                ))}
+                {reminders.slice(0, 3).map((r) => {
+                  const rm = reminderMeta[r.id];
+                  return (
+                    <div key={r.id} className="rounded-xl bg-white/10 px-2.5 py-2 text-[11.5px]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-[10.5px] font-bold text-[var(--accent)]">
+                          {rm?.date ? `${rm.date} · ` : ''}
+                          {r.remind_time}
+                        </span>
+                        <span className="font-medium text-[var(--ink)] break-words">{r.label}</span>
+                      </div>
+                      {rm?.notes && (
+                        <div className="mt-0.5 line-clamp-1 text-[10.5px] text-[var(--ink-2)]">
+                          {rm.notes}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </button>
@@ -473,12 +504,35 @@ export const WidgetScreen: React.FC<WidgetScreenProps> = ({
     }
   };
 
+  const [swipeStart, setSwipeStart] = useState<{ x: number; y: number } | null>(null);
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (editing || e.touches.length !== 1) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('input, textarea, select')) return;
+    setSwipeStart({ x: e.touches[0].clientX, y: e.touches[0].clientY });
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = swipeStart;
+    setSwipeStart(null);
+    if (!start || editing || e.changedTouches.length !== 1) return;
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    // Left-to-right horizontal swipe closes Widgets screen with smooth exit animation
+    if (dx > 70 && Math.abs(dy) < 60) {
+      onClose();
+    }
+  };
+
   return (
     <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.25 }}
+      initial={{ opacity: 0, x: 24 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: 80 }}
+      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
       className="fixed inset-0 z-[70] overflow-y-auto px-4 pb-28 pt-5 sm:px-8 sm:pt-6"
     >
       {/* Frosted tint over live theme background so liquid glass cards pop */}

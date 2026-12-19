@@ -894,7 +894,9 @@ export function App() {
             streakCount={state.settings.streakCount}
             pomodoro={pomodoro}
             todos={state.todos}
+            todoMeta={osData.todoMeta || {}}
             reminders={state.reminders}
+            reminderMeta={osData.reminderMeta || {}}
             exams={state.exams}
             skills={osData.dailySkills}
             flashcards={state.flashcards}
