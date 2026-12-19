@@ -102,18 +102,27 @@ const BigTimerOrClockDisplay: React.FC<BigTimerOrClockDisplayProps> = ({
 interface LockScreenProps {
   now: Date;
   dailyPct: number;
+  streakCount?: number;
   pomodoro: PomodoroState;
+  nextExam?: { name: string; days: number } | null;
   clock24h?: boolean;
   showSeconds?: boolean;
+  onTogglePomo?: () => void;
+  onResetPomo?: () => void;
   onRequestFullscreen: () => void;
   onUnlock: (alertInfo: SecurityAlertInfo | null) => void;
 }
 
 export const LockScreen: React.FC<LockScreenProps> = ({
   now,
+  dailyPct,
+  streakCount = 0,
   pomodoro,
+  nextExam = null,
   clock24h = false,
   showSeconds = false,
+  onTogglePomo,
+  onResetPomo,
   onRequestFullscreen,
   onUnlock,
 }) => {
@@ -175,80 +184,23 @@ export const LockScreen: React.FC<LockScreenProps> = ({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.3 }}
-      style={GRID_BG_STYLE}
+      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
       onClick={handleSurfaceInteraction}
-      className="fixed inset-0 z-[100] flex select-none flex-col items-center justify-between overflow-hidden bg-[var(--bg)] px-5 pb-8 pt-7 text-[var(--ink)] sm:px-10 sm:pb-10 sm:pt-9"
+      className="fixed inset-0 z-[100] flex select-none flex-col items-center justify-between overflow-hidden bg-transparent px-5 pb-7 pt-6 text-[var(--ink)] sm:px-10 sm:pb-9 sm:pt-8"
     >
-      {/* Subtle theme-aligned ambient glow */}
-      <div
-        className="pointer-events-none fixed left-1/2 top-1/2 -z-10 h-[560px] w-[860px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-28 blur-[150px]"
-        style={{ background: 'var(--accent-glow)' }}
-      />
-      <div
-        className="pointer-events-none fixed left-1/4 top-1/4 -z-10 h-[380px] w-[380px] rounded-full opacity-18 blur-[130px]"
-        style={{ background: 'var(--accent-2)' }}
-      />
-
-      {/* TOP: Small Date & Day as logo */}
+      {/* Subtle transparent backdrop blur over live Vanta/theme background (works on both dark & light) */}
       <motion.div
-        initial={{ opacity: 0, y: -10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45 }}
-        className="liquid-glass inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-1.5 text-[12px] font-medium tracking-wide text-[var(--ink)]/90 sm:text-[13px]"
-      >
-        <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)] shadow-[0_0_8px_var(--accent)]" />
-        <span>{dateLogoStr}</span>
-      </motion.div>
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        className="pointer-events-none fixed inset-0 -z-10 backdrop-blur-[2px]"
+        style={{
+          background:
+            'radial-gradient(ellipse 80% 70% at 50% 48%, transparent 0%, color-mix(in srgb, var(--bg) 35%, transparent) 100%)',
+        }}
+      />
 
-      {/* CENTER: Enlarged Homescreen-pattern Clock (aligned with theme) */}
-      <motion.div
-        initial={{ opacity: 0, scale: 0.94 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        className="relative flex w-full max-w-[96vw] flex-1 flex-col items-center justify-center text-center"
-      >
-        {pomodoro.running ? (
-          <>
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-[var(--border-outer)] bg-[var(--surface-sub)] px-3.5 py-1 font-mono text-[11px] uppercase tracking-[0.16em] text-[var(--accent)]">
-              <Timer className="h-3.5 w-3.5 animate-pulse" />
-              <span>{pomodoro.label}</span>
-            </div>
-            <div
-              className="flex items-baseline justify-center font-display text-[clamp(108px,28vw,340px)] font-bold leading-[0.88] tracking-[-0.045em] tabular-nums text-[var(--ink)]"
-              style={{
-                textShadow: '0 16px 64px var(--accent-glow)',
-              }}
-            >
-              <span>{pomoMin}</span>
-              <span className="text-[var(--accent)]">:</span>
-              <span>{pomoSec}</span>
-            </div>
-          </>
-        ) : (
-          <div
-            className="flex items-baseline justify-center font-display text-[clamp(112px,30vw,360px)] font-bold leading-[0.88] tracking-[-0.045em] tabular-nums text-[var(--ink)]"
-            style={{
-              textShadow: '0 16px 64px var(--accent-glow)',
-            }}
-          >
-            <span>
-              {displayHours}:{displayMinutes}
-            </span>
-            {showSeconds ? (
-              <span className="ml-3 font-mono text-[clamp(26px,5.2vw,68px)] font-semibold text-[var(--accent)] sm:ml-5">
-                {displaySeconds}
-              </span>
-            ) : !clock24h ? (
-              <span className="ml-3 self-end pb-[clamp(14px,3.6vw,48px)] font-mono text-[clamp(16px,2.2vw,28px)] font-semibold tracking-wider text-[var(--ink-2)]">
-                {ampm}
-              </span>
-            ) : null}
-          </div>
-        )}
-      </motion.div>
-
-      {/* BOTTOM: Clickable Project RedAnt93 button to unlock */}
+      {/* TOP CENTER: Clickable Project RedAnt93 Logo (transparent bg, unlocks gate) */}
       <motion.button
         type="button"
         onClick={(e) => {
@@ -256,20 +208,151 @@ export const LockScreen: React.FC<LockScreenProps> = ({
           handleSurfaceInteraction();
           setShowUnlockGate(true);
         }}
+        initial={{ opacity: 0, y: -18, scale: 0.94 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: -14 }}
+        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
         whileHover={{ scale: 1.05 }}
         whileTap={{ scale: 0.96 }}
-        transition={{ type: 'spring', stiffness: 380, damping: 24 }}
-        title="Click Project RedAnt93 to unlock"
-        className="liquid-glass group flex shrink-0 cursor-pointer items-center gap-2.5 rounded-full px-5 py-2.5 focus:outline-none"
+        title="Click Project RedAnt93 and enter access key to unlock"
+        className="group flex shrink-0 cursor-pointer flex-col items-center bg-transparent focus:outline-none"
       >
-        <RedAntLogo size={22} />
-        <span
-          className="font-display text-[17px] font-bold tracking-tight text-[#EF4444] sm:text-[19px]"
-          style={{ textShadow: '0 4px 20px rgba(239, 68, 68, 0.28)' }}
+        <motion.div
+          animate={{ y: [0, -3, 0] }}
+          transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
+          className="mb-1 flex items-center justify-center"
+        >
+          <RedAntLogo size={34} />
+        </motion.div>
+        <div
+          className="font-display text-[22px] font-bold tracking-tight text-[#EF4444] transition-all group-hover:brightness-110 sm:text-[28px]"
+          style={{ textShadow: '0 4px 24px rgba(239, 68, 68, 0.32)' }}
         >
           Project RedAnt93
-        </span>
+        </div>
       </motion.button>
+
+      {/* CENTER: Image 1 Enlarged — Date + Giant Clock + Live Status Pills (transparent over live theme) */}
+      <motion.div
+        initial={{ opacity: 0, scale: 0.9, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 1.04 }}
+        transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+        className="relative flex w-full max-w-[96vw] flex-1 flex-col items-center justify-center text-center"
+      >
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.12, duration: 0.5 }}
+          className="mb-2 text-[clamp(18px,2.2vw,32px)] font-medium tracking-wide text-[var(--ink)]/92"
+          style={{ textShadow: '0 4px 20px rgba(0, 0, 0, 0.22)' }}
+        >
+          {dateLogoStr}
+        </motion.div>
+
+        <div
+          className="flex items-baseline justify-center font-display text-[clamp(108px,28vw,340px)] font-bold leading-[0.9] tracking-[-0.045em] tabular-nums text-[var(--ink)]"
+          style={{
+            textShadow: '0 14px 64px var(--accent-glow)',
+          }}
+        >
+          <span>{displayHours}</span>
+          <motion.span
+            animate={{ opacity: [1, 0.45, 1] }}
+            transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+            className="mx-[0.03em] inline-block"
+          >
+            :
+          </motion.span>
+          <span>{displayMinutes}</span>
+          {showSeconds ? (
+            <span className="ml-3 font-mono text-[clamp(24px,4.8vw,64px)] font-semibold text-[var(--accent)] sm:ml-5">
+              {displaySeconds}
+            </span>
+          ) : !clock24h ? (
+            <span className="ml-3 self-end pb-[clamp(14px,3.6vw,48px)] font-mono text-[clamp(18px,2.4vw,32px)] font-semibold tracking-wider text-[var(--ink-2)]">
+              {ampm}
+            </span>
+          ) : null}
+        </div>
+
+        {/* Status pills (Pomodoro, Streak/Target, Next Exam) matching Image 1 */}
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.22, duration: 0.5 }}
+          onClick={(e) => e.stopPropagation()}
+          className="mt-6 flex flex-wrap items-center justify-center gap-2.5"
+        >
+          <div className="liquid-glass flex items-center gap-2 rounded-full px-4 py-1.5 text-xs sm:text-[13px]">
+            <Timer
+              className={`h-3.5 w-3.5 text-[var(--accent)] ${
+                pomodoro.running ? 'animate-pulse' : ''
+              }`}
+            />
+            <span className="font-mono font-semibold tabular-nums text-[var(--ink)]">
+              {pomoMin}:{pomoSec}
+            </span>
+            {onTogglePomo && (
+              <button
+                type="button"
+                onClick={onTogglePomo}
+                className="rounded-full bg-[var(--surface-sub)] p-1 text-[var(--ink)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+                title={pomodoro.running ? 'Pause Pomodoro' : 'Start Pomodoro'}
+              >
+                {pomodoro.running ? (
+                  <Pause className="h-3 w-3" />
+                ) : (
+                  <Play className="h-3 w-3" />
+                )}
+              </button>
+            )}
+            {onResetPomo && (
+              <button
+                type="button"
+                onClick={onResetPomo}
+                className="rounded-full bg-[var(--surface-sub)] p-1 text-[var(--ink-2)] transition hover:text-[var(--ink)]"
+                title="Reset Pomodoro"
+              >
+                <RotateCcw className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+
+          <div className="liquid-glass flex items-center gap-2 rounded-full px-4 py-1.5 text-xs sm:text-[13px]">
+            <span className="text-orange-400">🔥</span>
+            <span className="font-mono font-semibold text-[var(--ink)]">{streakCount}d</span>
+            <span className="h-3 w-[1px] bg-[var(--border-outer)]" />
+            <span className="font-mono font-semibold text-[var(--accent)]">{dailyPct}%</span>
+          </div>
+
+          {nextExam && (
+            <div className="liquid-glass flex items-center gap-2 rounded-full px-4 py-1.5 text-xs sm:text-[13px]">
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)] shadow-[0_0_8px_var(--accent)]" />
+              <span className="font-medium text-[var(--ink)]">{nextExam.name}</span>
+              <span className="font-mono font-semibold text-[var(--accent)]">
+                {nextExam.days}d
+              </span>
+            </div>
+          )}
+        </motion.div>
+      </motion.div>
+
+      {/* BOTTOM CENTER: Signature + unlock hint (transparent bg, Image 2) */}
+      <motion.div
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 12 }}
+        transition={{ delay: 0.28, duration: 0.5 }}
+        className="flex shrink-0 flex-col items-center gap-1.5 bg-transparent text-center"
+      >
+        <div className="text-[13px] font-medium tracking-wide text-[var(--ink-2)] sm:text-[14px]">
+          Made with ❤️ by Shounak Shelke
+        </div>
+        <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--ink-3)] opacity-80 sm:text-[11px]">
+          Click Project RedAnt93 to unlock
+        </div>
+      </motion.div>
 
       <AnimatePresence>
         {showUnlockGate && (

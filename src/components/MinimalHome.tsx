@@ -77,6 +77,8 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
   now,
   theme,
   prefs,
+  dailyPct,
+  streakCount,
   pomodoro,
   isBrowserFullscreen,
   todos,
@@ -330,61 +332,69 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
             )}
           </button>
 
-          {/* Subtle Contextual Status Row (Running Pomodoro / Next Exam chip) */}
-          <AnimatePresence>
-            {(pomodoro.running || (prefs.showExamsChip && nextExam)) && (
-              <motion.div
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 8 }}
-                transition={{ duration: 0.28 }}
-                className="mt-5 flex flex-wrap items-center justify-center gap-2"
+          {/* Status Pills below Clock (Pomodoro, Streak/Target, Next Exam — Image 1 style) */}
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.14, duration: 0.35 }}
+            className="mt-5 flex flex-wrap items-center justify-center gap-2.5"
+          >
+            <div className="liquid-glass flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs">
+              <Timer
+                className={`h-3.5 w-3.5 text-[var(--accent)] ${
+                  pomodoro.running ? 'animate-pulse' : ''
+                }`}
+              />
+              <span className="font-mono font-semibold tabular-nums text-[var(--ink)]">
+                {pomoMin}:{pomoSec}
+              </span>
+              <button
+                type="button"
+                onClick={onTogglePomo}
+                className="rounded-full bg-[var(--surface-sub)] p-1 text-[var(--ink)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
+                title={pomodoro.running ? 'Pause Pomodoro' : 'Start Pomodoro'}
               >
-                {pomodoro.running && (
-                  <div className="liquid-glass flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs">
-                    <Timer className="h-3.5 w-3.5 animate-pulse text-[var(--accent)]" />
-                    <span className="font-mono font-semibold tabular-nums text-[var(--ink)]">
-                      {pomoMin}:{pomoSec}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={onTogglePomo}
-                      className="rounded-full bg-[var(--surface-sub)] p-1 text-[var(--ink)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
-                      title={pomodoro.running ? 'Pause Pomodoro' : 'Start Pomodoro'}
-                    >
-                      {pomodoro.running ? (
-                        <Pause className="h-3 w-3" />
-                      ) : (
-                        <Play className="h-3 w-3" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onResetPomo}
-                      className="rounded-full bg-[var(--surface-sub)] p-1 text-[var(--ink-2)] transition hover:text-[var(--ink)]"
-                      title="Reset Pomodoro"
-                    >
-                      <RotateCcw className="h-3 w-3" />
-                    </button>
-                  </div>
+                {pomodoro.running ? (
+                  <Pause className="h-3 w-3" />
+                ) : (
+                  <Play className="h-3 w-3" />
                 )}
+              </button>
+              <button
+                type="button"
+                onClick={onResetPomo}
+                className="rounded-full bg-[var(--surface-sub)] p-1 text-[var(--ink-2)] transition hover:text-[var(--ink)]"
+                title="Reset Pomodoro"
+              >
+                <RotateCcw className="h-3 w-3" />
+              </button>
+            </div>
 
-                {prefs.showExamsChip && nextExam && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenModal('mocks')}
-                    className="liquid-glass flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs transition hover:border-[var(--border-active)]"
-                  >
-                    <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
-                    <span className="font-medium text-[var(--ink)]">{nextExam.name}</span>
-                    <span className="font-mono font-semibold text-[var(--accent)]">
-                      {nextExam.days}d
-                    </span>
-                  </button>
-                )}
-              </motion.div>
+            <button
+              type="button"
+              onClick={() => onOpenModal('skills')}
+              className="liquid-glass flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs transition hover:border-[var(--border-active)]"
+            >
+              <span className="text-orange-400">🔥</span>
+              <span className="font-mono font-semibold text-[var(--ink)]">{streakCount}d</span>
+              <span className="h-3 w-[1px] bg-[var(--border-outer)]" />
+              <span className="font-mono font-semibold text-[var(--accent)]">{dailyPct}%</span>
+            </button>
+
+            {prefs.showExamsChip && nextExam && (
+              <button
+                type="button"
+                onClick={() => onOpenModal('mocks')}
+                className="liquid-glass flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs transition hover:border-[var(--border-active)]"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
+                <span className="font-medium text-[var(--ink)]">{nextExam.name}</span>
+                <span className="font-mono font-semibold text-[var(--accent)]">
+                  {nextExam.days}d
+                </span>
+              </button>
             )}
-          </AnimatePresence>
+          </motion.div>
         </motion.div>
       </div>
 

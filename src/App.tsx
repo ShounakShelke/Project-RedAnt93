@@ -318,6 +318,19 @@ export function App() {
     [state.todos]
   );
 
+  const nextExamForLock = useMemo(() => {
+    const todayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const upcoming = state.exams
+      .map((exam) => {
+        const d = new Date(`${exam.exam_date}T00:00:00`);
+        const days = Math.ceil((d.getTime() - todayMs) / (1000 * 60 * 60 * 24));
+        return { name: exam.name, days };
+      })
+      .filter((e) => Number.isFinite(e.days) && e.days >= 0)
+      .sort((a, b) => a.days - b.days);
+    return upcoming[0] ?? null;
+  }, [state.exams, now]);
+
   const toggleWidgetVisibility = (id: string) => {
     setOsData((prev) => ({
       ...prev,
@@ -491,37 +504,39 @@ export function App() {
         )}
       </AnimatePresence>
 
-      {/* Minimal BetterTab-inspired Homepage (Whole TopBar moved into Settings) */}
-      <MinimalHome
-        now={now}
-        theme={state.settings.theme}
-        prefs={homePrefs}
-        dailyPct={dynamicDailyPct}
-        streakCount={state.settings.streakCount}
-        pomodoro={pomodoro}
-        isBrowserFullscreen={isBrowserFullscreen}
-        todos={state.todos}
-        notes={osData.notes}
-        exams={state.exams}
-        onChangeMode={(homeMode) => updateHomePrefs({ homeMode })}
-        onToggleTheme={() => store.setTheme(state.settings.theme === 'dark' ? 'light' : 'dark')}
-        onToggleBrowserFullscreen={toggleBrowserFullscreen}
-        onOpenLockScreen={openLockScreen}
-        onOpenWidgetScreen={() => setWidgetScreenOpen(true)}
-        onOpenPureClockFS={openPureClockFS}
-        onOpenModal={(m) => {
-          setQuizFullscreen(false);
-          setActiveModal(m);
-        }}
-        onTogglePomo={() => setPomodoro((p) => ({ ...p, running: !p.running }))}
-        onResetPomo={() =>
-          setPomodoro((p) => ({ ...p, running: false, secondsLeft: p.totalSeconds }))
-        }
-      />
+      {/* Minimal BetterTab-inspired Homepage (hidden while Lock Screen is active) */}
+      {!lockScreenOpen && (
+        <MinimalHome
+          now={now}
+          theme={state.settings.theme}
+          prefs={homePrefs}
+          dailyPct={dynamicDailyPct}
+          streakCount={state.settings.streakCount}
+          pomodoro={pomodoro}
+          isBrowserFullscreen={isBrowserFullscreen}
+          todos={state.todos}
+          notes={osData.notes}
+          exams={state.exams}
+          onChangeMode={(homeMode) => updateHomePrefs({ homeMode })}
+          onToggleTheme={() => store.setTheme(state.settings.theme === 'dark' ? 'light' : 'dark')}
+          onToggleBrowserFullscreen={toggleBrowserFullscreen}
+          onOpenLockScreen={openLockScreen}
+          onOpenWidgetScreen={() => setWidgetScreenOpen(true)}
+          onOpenPureClockFS={openPureClockFS}
+          onOpenModal={(m) => {
+            setQuizFullscreen(false);
+            setActiveModal(m);
+          }}
+          onTogglePomo={() => setPomodoro((p) => ({ ...p, running: !p.running }))}
+          onResetPomo={() =>
+            setPomodoro((p) => ({ ...p, running: false, secondsLeft: p.totalSeconds }))
+          }
+        />
+      )}
 
       {/* Custom-Shape Liquid Glass Widget Screen */}
       <AnimatePresence>
-        {widgetScreenOpen && (
+        {!lockScreenOpen && widgetScreenOpen && (
           <WidgetScreen
             now={now}
             clock24h={homePrefs.clock24h}
@@ -548,8 +563,8 @@ export function App() {
         )}
       </AnimatePresence>
 
-      {/* Floating Apple-like Liquid Glass Dock (Todos + Studios + Settings + All Apps) */}
-      {unlocked && (
+      {/* Floating Apple-like Liquid Glass Dock (hidden while Lock Screen is active) */}
+      {unlocked && !lockScreenOpen && (
         <MacDock
           activeModal={activeModal}
           pendingTodosCount={pendingTodosCount}
@@ -585,15 +600,21 @@ export function App() {
         )}
       </AnimatePresence>
 
-      {/* Password-Protected Lock Screen (enlarged clock + date logo + Wake Lock) */}
+      {/* Animated Transparent Lock Screen (Image 3 Top + Image 1 Enlarged Center + Image 2 Bottom + Wake Lock) */}
       <AnimatePresence>
         {lockScreenOpen && (
           <LockScreen
             now={now}
             dailyPct={dynamicDailyPct}
+            streakCount={state.settings.streakCount}
             pomodoro={pomodoro}
+            nextExam={nextExamForLock}
             clock24h={homePrefs.clock24h}
             showSeconds={homePrefs.showSeconds}
+            onTogglePomo={() => setPomodoro((p) => ({ ...p, running: !p.running }))}
+            onResetPomo={() =>
+              setPomodoro((p) => ({ ...p, running: false, secondsLeft: p.totalSeconds }))
+            }
             onRequestFullscreen={requestLockFullscreen}
             onUnlock={(alertInfo) => {
               closeLockScreen();
