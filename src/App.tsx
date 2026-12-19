@@ -44,10 +44,10 @@ const DEFAULT_HOME_PREFS: HomePreferences = {
   clock24h: false,
   clockScale: 1,
   clockOpacity: 0.88,
-  showSeconds: false,
+  showSeconds: true,
   nightDim: 0,
   showExamsChip: true,
-  dockScale: 1.05,
+  dockScale: 0.95,
 };
 
 function loadHomePrefs(): HomePreferences {
@@ -514,11 +514,18 @@ export function App() {
           streakCount={state.settings.streakCount}
           pomodoro={pomodoro}
           isBrowserFullscreen={isBrowserFullscreen}
-          todos={state.todos}
-          notes={osData.notes}
+          vantaEnabled={vantaEnabled}
+          ambientActive={ambientActive}
+          widgetScreenOpen={widgetScreenOpen}
           exams={state.exams}
-          onChangeMode={(homeMode) => updateHomePrefs({ homeMode })}
+          onUpdatePrefs={updateHomePrefs}
           onToggleTheme={() => store.setTheme(state.settings.theme === 'dark' ? 'light' : 'dark')}
+          onToggleVanta={() => setVantaEnabled((v) => !v)}
+          onToggleAmbient={() => {
+            const on = ambientAudio.toggle();
+            setAmbientActive(on);
+            showToast(on ? 'Brown Noise focus audio ON' : 'Ambient audio OFF');
+          }}
           onToggleBrowserFullscreen={toggleBrowserFullscreen}
           onOpenLockScreen={openLockScreen}
           onOpenWidgetScreen={() => setWidgetScreenOpen(true)}

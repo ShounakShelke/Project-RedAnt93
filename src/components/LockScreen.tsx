@@ -115,14 +115,7 @@ interface LockScreenProps {
 
 export const LockScreen: React.FC<LockScreenProps> = ({
   now,
-  dailyPct,
-  streakCount = 0,
-  pomodoro,
-  nextExam = null,
   clock24h = false,
-  showSeconds = false,
-  onTogglePomo,
-  onResetPomo,
   onRequestFullscreen,
   onUnlock,
 }) => {
@@ -177,8 +170,6 @@ export const LockScreen: React.FC<LockScreenProps> = ({
     day: 'numeric',
   });
 
-  const { pomoMin, pomoSec } = formatPomoParts(pomodoro);
-
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -232,13 +223,13 @@ export const LockScreen: React.FC<LockScreenProps> = ({
         </div>
       </motion.button>
 
-      {/* CENTER: Image 1 Enlarged — Date + Giant Clock + Live Status Pills (transparent over live theme) */}
+      {/* CENTER: Bigger Clock (AM/PM above, theme-matched seconds below — NO pills in LockScreen) */}
       <motion.div
         initial={{ opacity: 0, scale: 0.9, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 1.04 }}
         transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-        className="relative flex w-full max-w-[96vw] flex-1 flex-col items-center justify-center text-center"
+        className="relative flex w-full max-w-[98vw] flex-1 flex-col items-center justify-center text-center"
       >
         <motion.div
           initial={{ opacity: 0, y: 8 }}
@@ -251,91 +242,36 @@ export const LockScreen: React.FC<LockScreenProps> = ({
         </motion.div>
 
         <div
-          className="flex items-baseline justify-center font-display text-[clamp(108px,28vw,340px)] font-bold leading-[0.9] tracking-[-0.045em] tabular-nums text-[var(--ink)]"
+          className="flex items-center justify-center font-display text-[clamp(116px,31vw,400px)] font-bold leading-[0.86] tracking-[-0.045em] tabular-nums text-[var(--ink)]"
           style={{
-            textShadow: '0 14px 64px var(--accent-glow)',
+            textShadow: '0 16px 72px var(--accent-glow)',
           }}
         >
           <span>{displayHours}</span>
           <motion.span
-            animate={{ opacity: [1, 0.45, 1] }}
+            animate={{ opacity: [1, 0.42, 1] }}
             transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
-            className="mx-[0.03em] inline-block"
+            className="mx-[0.025em] inline-block"
           >
             :
           </motion.span>
           <span>{displayMinutes}</span>
-          {showSeconds ? (
-            <span className="ml-3 font-mono text-[clamp(24px,4.8vw,64px)] font-semibold text-[var(--accent)] sm:ml-5">
+
+          {/* Right stack: AM/PM above + theme-matched seconds below */}
+          <div className="ml-3 flex flex-col items-start justify-center gap-1 self-center font-mono leading-none sm:ml-5 sm:gap-2">
+            {!clock24h && (
+              <span className="text-[clamp(16px,2.6vw,38px)] font-semibold tracking-wider text-[var(--ink-2)]">
+                {ampm}
+              </span>
+            )}
+            <span
+              className="text-[clamp(24px,4.4vw,64px)] font-bold tabular-nums text-[var(--accent)]"
+              style={{ textShadow: '0 0 28px var(--accent-glow)' }}
+            >
               {displaySeconds}
             </span>
-          ) : !clock24h ? (
-            <span className="ml-3 self-end pb-[clamp(14px,3.6vw,48px)] font-mono text-[clamp(18px,2.4vw,32px)] font-semibold tracking-wider text-[var(--ink-2)]">
-              {ampm}
-            </span>
-          ) : null}
+          </div>
         </div>
-
-        {/* Status pills (Pomodoro, Streak/Target, Next Exam) matching Image 1 */}
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.22, duration: 0.5 }}
-          onClick={(e) => e.stopPropagation()}
-          className="mt-6 flex flex-wrap items-center justify-center gap-2.5"
-        >
-          <div className="liquid-glass flex items-center gap-2 rounded-full px-4 py-1.5 text-xs sm:text-[13px]">
-            <Timer
-              className={`h-3.5 w-3.5 text-[var(--accent)] ${
-                pomodoro.running ? 'animate-pulse' : ''
-              }`}
-            />
-            <span className="font-mono font-semibold tabular-nums text-[var(--ink)]">
-              {pomoMin}:{pomoSec}
-            </span>
-            {onTogglePomo && (
-              <button
-                type="button"
-                onClick={onTogglePomo}
-                className="rounded-full bg-[var(--surface-sub)] p-1 text-[var(--ink)] transition hover:bg-[var(--accent-soft)] hover:text-[var(--accent)]"
-                title={pomodoro.running ? 'Pause Pomodoro' : 'Start Pomodoro'}
-              >
-                {pomodoro.running ? (
-                  <Pause className="h-3 w-3" />
-                ) : (
-                  <Play className="h-3 w-3" />
-                )}
-              </button>
-            )}
-            {onResetPomo && (
-              <button
-                type="button"
-                onClick={onResetPomo}
-                className="rounded-full bg-[var(--surface-sub)] p-1 text-[var(--ink-2)] transition hover:text-[var(--ink)]"
-                title="Reset Pomodoro"
-              >
-                <RotateCcw className="h-3 w-3" />
-              </button>
-            )}
-          </div>
-
-          <div className="liquid-glass flex items-center gap-2 rounded-full px-4 py-1.5 text-xs sm:text-[13px]">
-            <span className="text-orange-400">🔥</span>
-            <span className="font-mono font-semibold text-[var(--ink)]">{streakCount}d</span>
-            <span className="h-3 w-[1px] bg-[var(--border-outer)]" />
-            <span className="font-mono font-semibold text-[var(--accent)]">{dailyPct}%</span>
-          </div>
-
-          {nextExam && (
-            <div className="liquid-glass flex items-center gap-2 rounded-full px-4 py-1.5 text-xs sm:text-[13px]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)] shadow-[0_0_8px_var(--accent)]" />
-              <span className="font-medium text-[var(--ink)]">{nextExam.name}</span>
-              <span className="font-mono font-semibold text-[var(--accent)]">
-                {nextExam.days}d
-              </span>
-            </div>
-          )}
-        </motion.div>
       </motion.div>
 
       {/* BOTTOM CENTER: Signature + unlock hint (transparent bg, Image 2) */}

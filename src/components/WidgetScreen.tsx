@@ -46,16 +46,21 @@ const DEFAULT_BOARD: WidgetBoardItem[] = [
   { id: 'w-journal', kind: 'journal', size: '1x1', shape: 'squircle' },
 ];
 
-const WIDGET_CATALOG: Array<{ kind: WidgetBoardKind; label: string; defaultSize: WidgetBoardSize }> = [
-  { kind: 'clock', label: 'Clock & Day', defaultSize: '2x1' },
-  { kind: 'todos', label: "Today's Todos", defaultSize: '2x2' },
-  { kind: 'pomodoro', label: 'Pomodoro Focus', defaultSize: '1x1' },
-  { kind: 'streak', label: 'Streak & Target', defaultSize: '1x1' },
-  { kind: 'exams', label: 'Exam Countdown', defaultSize: '1x1' },
-  { kind: 'reminders', label: 'Reminders', defaultSize: '1x1' },
-  { kind: 'skills', label: 'Daily Skills', defaultSize: '2x1' },
-  { kind: 'vocab', label: 'Daily Vocab', defaultSize: '1x1' },
-  { kind: 'journal', label: 'Journal Note', defaultSize: '1x1' },
+const WIDGET_CATALOG: Array<{
+  kind: WidgetBoardKind;
+  label: string;
+  desc: string;
+  defaultSize: WidgetBoardSize;
+}> = [
+  { kind: 'clock', label: 'Clock & Day', desc: 'Live time & date display', defaultSize: '2x1' },
+  { kind: 'todos', label: "Today's Todos", desc: 'Check off daily tasks', defaultSize: '2x2' },
+  { kind: 'pomodoro', label: 'Pomodoro Focus', desc: 'Start, pause & reset timer', defaultSize: '1x1' },
+  { kind: 'streak', label: 'Streak & Target', desc: 'Daily progress & flame', defaultSize: '1x1' },
+  { kind: 'exams', label: 'Exam Countdown', desc: 'Next upcoming exam days', defaultSize: '1x1' },
+  { kind: 'reminders', label: 'Reminders', desc: 'Timed study alerts', defaultSize: '1x1' },
+  { kind: 'skills', label: 'Daily Skills', desc: 'Skill target progress bars', defaultSize: '2x1' },
+  { kind: 'vocab', label: 'Daily Vocab', desc: 'Hourly flashcard preview', defaultSize: '1x1' },
+  { kind: 'journal', label: 'Journal Note', desc: 'Latest daily reflection', defaultSize: '1x1' },
 ];
 
 const SIZES: WidgetBoardSize[] = ['1x1', '2x1', '1x2', '2x2'];
@@ -125,6 +130,7 @@ export const WidgetScreen: React.FC<WidgetScreenProps> = ({
   const [board, setBoard] = useState<WidgetBoardItem[]>(() => loadBoard());
   const [editing, setEditing] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [explorerQuery, setExplorerQuery] = useState('');
 
   useEffect(() => {
     try {
@@ -479,10 +485,10 @@ export const WidgetScreen: React.FC<WidgetScreenProps> = ({
           </button>
           <div>
             <h1 className="font-display text-xl font-bold tracking-tight text-[var(--ink)]">
-              Widget Screen
+              Widget Explorer
             </h1>
             <p className="text-[11px] text-[var(--ink-2)]">
-              Custom shapes &amp; sizes · Liquid glass cards over live theme
+              macOS-style liquid glass widgets · Custom shapes, sizes &amp; live theme
             </p>
           </div>
         </div>
@@ -519,28 +525,47 @@ export const WidgetScreen: React.FC<WidgetScreenProps> = ({
             exit={{ opacity: 0, y: -10 }}
             className="liquid-glass mx-auto mb-5 max-w-[1160px] rounded-3xl p-4"
           >
-            <div className="mb-2.5 flex items-center justify-between">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-[var(--ink-2)]">
-                Add a Liquid Glass Widget
+                Browse &amp; Add Widgets
               </span>
-              <button
-                type="button"
-                onClick={() => setAddOpen(false)}
-                className="rounded-full p-1 text-[var(--ink-2)] hover:text-[var(--ink)]"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={explorerQuery}
+                  onChange={(e) => setExplorerQuery(e.target.value)}
+                  placeholder="Filter widgets..."
+                  className="input-clean w-44 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => setAddOpen(false)}
+                  className="rounded-full p-1 text-[var(--ink-2)] hover:text-[var(--ink)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
-            <div className="flex flex-wrap gap-2">
-              {WIDGET_CATALOG.map((w) => (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {WIDGET_CATALOG.filter(
+                (w) =>
+                  !explorerQuery.trim() ||
+                  w.label.toLowerCase().includes(explorerQuery.trim().toLowerCase()) ||
+                  w.desc.toLowerCase().includes(explorerQuery.trim().toLowerCase())
+              ).map((w) => (
                 <button
                   key={w.kind}
                   type="button"
                   onClick={() => addWidget(w.kind, w.defaultSize)}
-                  className="chip-btn px-3 py-1.5 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border-outer)] bg-white/10 px-3.5 py-2.5 text-left transition hover:border-[var(--border-active)] hover:bg-white/15"
                 >
-                  <Plus className="h-3 w-3 text-[var(--accent)]" />
-                  <span>{w.label}</span>
+                  <div>
+                    <div className="text-xs font-bold text-[var(--ink)]">{w.label}</div>
+                    <div className="text-[10.5px] text-[var(--ink-3)]">{w.desc}</div>
+                  </div>
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[var(--accent-soft)] text-[var(--accent)]">
+                    <Plus className="h-3.5 w-3.5" />
+                  </span>
                 </button>
               ))}
             </div>

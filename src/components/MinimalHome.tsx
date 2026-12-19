@@ -11,12 +11,17 @@ import {
   Play,
   RotateCcw,
   Search,
+  Settings2,
+  SlidersHorizontal,
+  Sparkles,
   Sun,
   Timer,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import type { PomodoroState } from './CenterClockWidget';
-import type { ExamItem, HomePreferences, MindNote, ModalType, Theme, TodoItem } from '../types';
+import type { ExamItem, HomePreferences, ModalType, Theme } from '../types';
 
 interface MinimalHomeProps {
   now: Date;
@@ -26,11 +31,14 @@ interface MinimalHomeProps {
   streakCount: number;
   pomodoro: PomodoroState;
   isBrowserFullscreen: boolean;
-  todos: TodoItem[];
-  notes: MindNote[];
+  vantaEnabled: boolean;
+  ambientActive: boolean;
+  widgetScreenOpen: boolean;
   exams: ExamItem[];
-  onChangeMode: (mode: 'chill' | 'work') => void;
+  onUpdatePrefs: (patch: Partial<HomePreferences>) => void;
   onToggleTheme: () => void;
+  onToggleVanta: () => void;
+  onToggleAmbient: () => void;
   onToggleBrowserFullscreen: () => void;
   onOpenLockScreen: () => void;
   onOpenWidgetScreen: () => void;
@@ -40,39 +48,6 @@ interface MinimalHomeProps {
   onResetPomo: () => void;
 }
 
-interface SearchTarget {
-  id: string;
-  title: string;
-  subtitle: string;
-  action: () => void;
-}
-
-const STUDIO_SHORTCUTS: Array<{
-  id: ModalType;
-  title: string;
-  subtitle: string;
-  keywords: string;
-}> = [
-  { id: 'todos', title: "Today's Todos", subtitle: 'Tasks & quick links', keywords: 'todo task plan checklist' },
-  { id: 'reminders', title: 'Reminders', subtitle: 'Timed study alerts', keywords: 'remind alarm alert notification' },
-  { id: 'journal', title: 'Daily Journal', subtitle: 'Morning & night log', keywords: 'journal diary mood note' },
-  { id: 'vocab', title: 'Daily Vocab', subtitle: 'Hourly flashcard widget', keywords: 'vocab word language daily' },
-  { id: 'skills', title: 'Daily Skills', subtitle: 'Target progress tracker', keywords: 'skill target reading writing listening speaking' },
-  { id: 'quiz', title: 'Flashcards Studio', subtitle: 'Spaced repetition practice', keywords: 'flashcard quiz srs deck german english' },
-  { id: 'lab', title: 'Writing & Speaking Lab', subtitle: 'Drafts & exam prompts', keywords: 'writing speaking essay ielts goethe' },
-  { id: 'mocks', title: 'Mock Exams & Timers', subtitle: 'Timed exam sections', keywords: 'mock exam test timer ielts goethe' },
-  { id: 'dsa', title: 'Python DSA Lab', subtitle: 'Algorithms & code notes', keywords: 'dsa python leetcode algo code' },
-  { id: 'mldl', title: 'ML / LLM Hub', subtitle: 'Models, papers & tracks', keywords: 'ml dl llm ai machine learning deep learning' },
-  { id: 'research', title: 'Research Studio', subtitle: 'Papers & internships', keywords: 'research paper internship venue' },
-  { id: 'semester', title: 'Semester Tracker', subtitle: 'Courses, credits & deadlines', keywords: 'semester course class grade' },
-  { id: 'notes', title: 'Notes Vault', subtitle: 'Structured mind notes', keywords: 'notes mind vault markdown' },
-  { id: 'resources', title: 'Resources', subtitle: 'Curated links & tools', keywords: 'resource link bookmark tool' },
-  { id: 'log', title: 'History & Analytics', subtitle: 'Archives & weekly totals', keywords: 'analytics history archive log stats' },
-  { id: 'google', title: 'Google Sync', subtitle: 'Tasks & Calendar bridge', keywords: 'google calendar tasks sync phone' },
-  { id: 'widgets', title: 'Widget Store', subtitle: 'Manage desktop widgets', keywords: 'widget store layout visibility' },
-  { id: 'settings', title: 'Settings', subtitle: 'Theme, sync, clock & goals', keywords: 'settings config preferences sync backup' },
-];
-
 export const MinimalHome: React.FC<MinimalHomeProps> = ({
   now,
   theme,
@@ -81,10 +56,14 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
   streakCount,
   pomodoro,
   isBrowserFullscreen,
-  todos,
-  notes,
+  vantaEnabled,
+  ambientActive,
+  widgetScreenOpen,
   exams,
+  onUpdatePrefs,
   onToggleTheme,
+  onToggleVanta,
+  onToggleAmbient,
   onToggleBrowserFullscreen,
   onOpenLockScreen,
   onOpenWidgetScreen,
@@ -94,7 +73,10 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
   onResetPomo,
 }) => {
   const [query, setQuery] = useState('');
-  const [searchFocused, setSearchFocused] = useState(false);
+  const [ccOpen, setCcOpen] = useState(false);
+  const [activeTopToggle, setActiveTopToggle] = useState<'lock' | 'widgets'>(
+    widgetScreenOpen ? 'widgets' : 'lock'
+  );
   const inputRef = useRef<HTMLInputElement>(null);
 
   const rawHours = now.getHours();
@@ -124,84 +106,16 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
     return upcoming[0] ?? null;
   }, [exams, now]);
 
-  const searchResults = useMemo<SearchTarget[]>(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return [];
-
-    const out: SearchTarget[] = [];
-
-    for (const s of STUDIO_SHORTCUTS) {
-      if (
-        s.title.toLowerCase().includes(q) ||
-        s.subtitle.toLowerCase().includes(q) ||
-        s.keywords.includes(q)
-      ) {
-        out.push({
-          id: `studio-${s.id}`,
-          title: s.title,
-          subtitle: s.subtitle,
-          action: () => onOpenModal(s.id),
-        });
-      }
-    }
-
-    if ('focus mode timer pomodoro'.includes(q)) {
-      out.push({
-        id: 'action-focus',
-        title: 'Focus Mode (Fullscreen Clock)',
-        subtitle: 'Distraction-free timer & focus note',
-        action: onOpenPureClockFS,
-      });
-    }
-
-    if ('lock screen lockscreen'.includes(q)) {
-      out.push({
-        id: 'action-lockscreen',
-        title: 'Lock Screen',
-        subtitle: '24/7 password-protected lock screen',
-        action: onOpenLockScreen,
-      });
-    }
-
-    for (const t of todos) {
-      if (t.title.toLowerCase().includes(q)) {
-        out.push({
-          id: `todo-${t.id}`,
-          title: t.title,
-          subtitle: t.done ? 'Todo · Completed' : 'Todo · Pending',
-          action: () => onOpenModal('todos'),
-        });
-      }
-    }
-
-    for (const n of notes) {
-      if (n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q)) {
-        out.push({
-          id: `note-${n.id}`,
-          title: n.title,
-          subtitle: `Note · ${n.category}`,
-          action: () => onOpenModal('notes'),
-        });
-      }
-    }
-
-    return out.slice(0, 6);
-  }, [query, todos, notes, onOpenModal, onOpenPureClockFS, onOpenLockScreen]);
-
-  const handleSearchSubmit = (e: React.FormEvent) => {
+  const handleGoogleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     const q = query.trim();
     if (!q) return;
-    if (searchResults.length > 0) {
-      searchResults[0].action();
-      setQuery('');
-      setSearchFocused(false);
-      inputRef.current?.blur();
-      return;
-    }
-    window.open(`https://www.google.com/search?q=${encodeURIComponent(q)}`, '_blank', 'noopener,noreferrer');
+    window.open(
+      `https://www.google.com/search?q=${encodeURIComponent(q)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
     setQuery('');
-    setSearchFocused(false);
     inputRef.current?.blur();
   };
 
@@ -209,33 +123,80 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
   const pomoSec = String(pomodoro.secondsLeft % 60).padStart(2, '0');
 
   return (
-    <div className="relative flex min-h-screen flex-col justify-between px-4 pb-32 pt-5 sm:px-7 sm:pt-6">
-      {/* Top Minimal Corner Controls (Liquid Glass) */}
-      <div className="relative z-30 flex items-center justify-between gap-3">
-        {/* Top-Left: Lock Screen Button (enlarges clock, keeps screen ON until unlocked) */}
-        <button
-          type="button"
-          onClick={onOpenLockScreen}
-          title="Enter Lock Screen (enlarged clock, keeps screen on)"
-          aria-label="Enter Lock Screen"
-          className="liquid-glass group flex items-center gap-2 rounded-full px-4 py-2 text-[12.5px] font-semibold text-[var(--ink)] transition-all hover:scale-[1.03] hover:border-[var(--border-active)] active:scale-[0.97]"
+    <div className="relative flex min-h-screen flex-col justify-between px-4 pb-28 pt-5 sm:px-7 sm:pt-6">
+      {/* Top Minimal Corner Controls (macOS Liquid Glass) */}
+      <div className="relative z-40 flex items-center justify-between gap-3">
+        {/* Top-Left: 2-Mode Toggle Pill — Lock Screen & Widgets (both icon + text) */}
+        <div
+          className="liquid-glass flex items-center gap-1 rounded-full p-1"
+          role="group"
+          aria-label="Lock Screen and Widgets mode toggle"
         >
-          <Lock className="h-3.5 w-3.5 text-[var(--accent)] transition-transform group-hover:scale-110" />
-          <span>Lock Screen</span>
-        </button>
-
-        {/* Top-Right: Widget Screen, Fullscreen, Apps Grid, Theme Toggle */}
-        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={onOpenWidgetScreen}
-            title="Open Widget Screen (custom liquid glass cards)"
-            aria-label="Open Widget Screen"
-            className="liquid-glass grid h-10 w-10 place-items-center rounded-full text-[var(--ink)] transition-all hover:scale-105 hover:border-[var(--border-active)]"
+            onClick={() => {
+              setActiveTopToggle('lock');
+              onOpenLockScreen();
+            }}
+            className={`relative flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
+              activeTopToggle === 'lock'
+                ? theme === 'dark'
+                  ? 'text-[#090d16]'
+                  : 'text-white'
+                : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+            }`}
           >
-            <LayoutDashboard className="h-[17px] w-[17px] text-[var(--accent)]" />
+            {activeTopToggle === 'lock' && (
+              <motion.span
+                layoutId="top-mode-pill"
+                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                className={`absolute inset-0 rounded-full ${
+                  theme === 'dark'
+                    ? 'bg-[var(--accent)] shadow-[0_2px_14px_var(--accent-glow)]'
+                    : 'bg-[var(--ink)] shadow-[0_2px_12px_rgba(61,28,79,0.28)]'
+                }`}
+              />
+            )}
+            <span className="relative z-10 flex items-center gap-1.5">
+              <Lock className="h-3.5 w-3.5" />
+              <span>Lock Screen</span>
+            </span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTopToggle('widgets');
+              onOpenWidgetScreen();
+            }}
+            className={`relative flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
+              activeTopToggle === 'widgets'
+                ? theme === 'dark'
+                  ? 'text-[#090d16]'
+                  : 'text-white'
+                : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+            }`}
+          >
+            {activeTopToggle === 'widgets' && (
+              <motion.span
+                layoutId="top-mode-pill"
+                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                className={`absolute inset-0 rounded-full ${
+                  theme === 'dark'
+                    ? 'bg-[var(--accent)] shadow-[0_2px_14px_var(--accent-glow)]'
+                    : 'bg-[var(--ink)] shadow-[0_2px_12px_rgba(61,28,79,0.28)]'
+                }`}
+              />
+            )}
+            <span className="relative z-10 flex items-center gap-1.5">
+              <LayoutDashboard className="h-3.5 w-3.5" />
+              <span>Widgets</span>
+            </span>
+          </button>
+        </div>
+
+        {/* Top-Right: Fullscreen, Control Center, Apps Grid, Theme Toggle */}
+        <div className="relative flex items-center gap-2">
           <button
             type="button"
             onClick={onToggleBrowserFullscreen}
@@ -254,6 +215,18 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
             ) : (
               <Maximize2 className="h-[17px] w-[17px]" />
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCcOpen((v) => !v)}
+            title="macOS Control Center"
+            aria-label="Open Control Center"
+            className={`liquid-glass grid h-10 w-10 place-items-center rounded-full text-[var(--ink)] transition-all hover:scale-105 hover:border-[var(--border-active)] ${
+              ccOpen ? 'border-[var(--accent)] text-[var(--accent)]' : ''
+            }`}
+          >
+            <SlidersHorizontal className="h-[17px] w-[17px]" />
           </button>
 
           <button
@@ -283,11 +256,186 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
               <Sun className="h-[17px] w-[17px] text-[#cf386d]" />
             )}
           </button>
+
+          {/* macOS-style Control Center Popover */}
+          <AnimatePresence>
+            {ccOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -10, scale: 0.95 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -8, scale: 0.95 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                className="liquid-glass absolute right-0 top-12 z-50 w-[300px] space-y-3 rounded-3xl p-4 shadow-2xl"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-display text-sm font-bold text-[var(--ink)]">
+                    Control Center
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCcOpen(false)}
+                    className="rounded-full p-1 text-[var(--ink-2)] hover:text-[var(--ink)]"
+                    aria-label="Close Control Center"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+
+                {/* Quick Toggles */}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={onToggleTheme}
+                    className="chip-btn justify-center py-2 text-[11px]"
+                  >
+                    {theme === 'dark' ? (
+                      <Moon className="h-3.5 w-3.5 text-[#8ceaef]" />
+                    ) : (
+                      <Sun className="h-3.5 w-3.5 text-[#cf386d]" />
+                    )}
+                    <span>{theme === 'dark' ? 'Midnight' : 'Solar'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onToggleVanta}
+                    className={`chip-btn justify-center py-2 text-[11px] ${
+                      vantaEnabled ? 'border-[var(--accent)] text-[var(--accent)]' : ''
+                    }`}
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>{vantaEnabled ? '3D BG ON' : 'Eco BG'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={onToggleAmbient}
+                    className={`chip-btn justify-center py-2 text-[11px] ${
+                      ambientActive ? 'border-[var(--accent)] text-[var(--accent)]' : ''
+                    }`}
+                  >
+                    {ambientActive ? (
+                      <Volume2 className="h-3.5 w-3.5" />
+                    ) : (
+                      <VolumeX className="h-3.5 w-3.5" />
+                    )}
+                    <span>{ambientActive ? 'Noise ON' : 'Noise OFF'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onUpdatePrefs({ clock24h: !prefs.clock24h })}
+                    className={`chip-btn justify-center py-2 text-[11px] ${
+                      prefs.clock24h ? 'accent' : ''
+                    }`}
+                  >
+                    <span>{prefs.clock24h ? '24-Hour' : '12-Hour'}</span>
+                  </button>
+                </div>
+
+                {/* Live Sliders */}
+                <div className="space-y-2.5 rounded-2xl bg-white/10 p-3 text-[11px]">
+                  <label className="block space-y-1">
+                    <div className="flex justify-between text-[var(--ink-2)]">
+                      <span>Clock Size</span>
+                      <span className="font-mono">{Math.round(prefs.clockScale * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.7}
+                      max={1.2}
+                      step={0.05}
+                      value={prefs.clockScale}
+                      onChange={(e) => onUpdatePrefs({ clockScale: Number(e.target.value) })}
+                      className="w-full accent-[var(--accent)]"
+                    />
+                  </label>
+
+                  <label className="block space-y-1">
+                    <div className="flex justify-between text-[var(--ink-2)]">
+                      <span>Dock Size</span>
+                      <span className="font-mono">
+                        {Math.round((prefs.dockScale ?? 0.95) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.75}
+                      max={1.25}
+                      step={0.05}
+                      value={prefs.dockScale ?? 0.95}
+                      onChange={(e) => onUpdatePrefs({ dockScale: Number(e.target.value) })}
+                      className="w-full accent-[var(--accent)]"
+                    />
+                  </label>
+
+                  <label className="block space-y-1">
+                    <div className="flex justify-between text-[var(--ink-2)]">
+                      <span>Clock Fade</span>
+                      <span className="font-mono">{Math.round(prefs.clockOpacity * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.35}
+                      max={1}
+                      step={0.05}
+                      value={prefs.clockOpacity}
+                      onChange={(e) => onUpdatePrefs({ clockOpacity: Number(e.target.value) })}
+                      className="w-full accent-[var(--accent)]"
+                    />
+                  </label>
+
+                  <label className="block space-y-1">
+                    <div className="flex justify-between text-[var(--ink-2)]">
+                      <span>Night Dim</span>
+                      <span className="font-mono">{Math.round(prefs.nightDim * 100)}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={0.65}
+                      step={0.05}
+                      value={prefs.nightDim}
+                      onChange={(e) => onUpdatePrefs({ nightDim: Number(e.target.value) })}
+                      className="w-full accent-[var(--accent)]"
+                    />
+                  </label>
+                </div>
+
+                {/* Footer Shortcuts */}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCcOpen(false);
+                      setActiveTopToggle('widgets');
+                      onOpenWidgetScreen();
+                    }}
+                    className="chip-btn justify-center py-2 text-[11px]"
+                  >
+                    <LayoutDashboard className="h-3.5 w-3.5 text-[var(--accent)]" />
+                    <span>Explorer</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCcOpen(false);
+                      onOpenModal('settings');
+                    }}
+                    className="chip-btn justify-center py-2 text-[11px]"
+                  >
+                    <Settings2 className="h-3.5 w-3.5" />
+                    <span>Settings</span>
+                  </button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
 
-      {/* Center Minimal Hero Clock (Bigger + Day & Date + Aligned with theme) */}
-      <div className="pointer-events-none relative z-10 flex flex-1 flex-col items-center justify-center py-6 text-center">
+      {/* Center Minimal Hero Clock (AM/PM above, theme-matched seconds below) */}
+      <div className="pointer-events-none relative z-10 flex flex-1 flex-col items-center justify-center py-4 text-center">
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
@@ -302,7 +450,7 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
             type="button"
             onClick={onOpenPureClockFS}
             title="Click for distraction-free Focus Clock"
-            className="group relative flex items-baseline justify-center leading-none focus:outline-none"
+            className="group relative flex items-center justify-center leading-none focus:outline-none"
             style={{
               opacity: prefs.clockOpacity,
               transform: `scale(${prefs.clockScale})`,
@@ -310,7 +458,7 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
             }}
           >
             <span
-              className="font-display text-[clamp(108px,25vw,300px)] font-bold tracking-[-0.045em] tabular-nums text-[var(--ink)] transition-opacity duration-300 group-hover:opacity-100"
+              className="font-display text-[clamp(100px,22vw,270px)] font-bold tracking-[-0.045em] tabular-nums text-[var(--ink)] transition-opacity duration-300 group-hover:opacity-100"
               style={{
                 textShadow:
                   theme === 'dark'
@@ -320,19 +468,24 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
             >
               {displayHours}:{displayMinutes}
             </span>
-            {prefs.showSeconds && (
-              <span className="ml-2.5 font-mono text-[clamp(24px,4.2vw,52px)] font-semibold text-[var(--accent)]">
+
+            {/* Right Stack: AM/PM above, theme-matched seconds below */}
+            <div className="ml-2.5 flex flex-col items-start justify-center gap-1 self-center font-mono leading-none sm:ml-4 sm:gap-1.5">
+              {!prefs.clock24h && (
+                <span className="text-[clamp(13px,1.8vw,24px)] font-semibold tracking-wider text-[var(--ink-2)]">
+                  {ampm}
+                </span>
+              )}
+              <span
+                className="text-[clamp(20px,3.2vw,42px)] font-bold tabular-nums text-[var(--accent)]"
+                style={{ textShadow: '0 0 22px var(--accent-glow)' }}
+              >
                 {displaySeconds}
               </span>
-            )}
-            {!prefs.clock24h && !prefs.showSeconds && (
-              <span className="ml-2.5 self-end pb-[clamp(14px,3.2vw,42px)] font-mono text-[clamp(15px,2vw,26px)] font-semibold tracking-wider text-[var(--ink-2)]">
-                {ampm}
-              </span>
-            )}
+            </div>
           </button>
 
-          {/* Status Pills below Clock (Pomodoro, Streak/Target, Next Exam — Image 1 style) */}
+          {/* Status Pills below Clock (Pomodoro, Streak/Target, Next Exam) */}
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -395,93 +548,41 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
               </button>
             )}
           </motion.div>
+
+          {/* Pure Google Search Bar (moved higher, directly below status pills) */}
+          <form
+            onSubmit={handleGoogleSearch}
+            className="relative mt-7 w-full max-w-[390px] sm:mt-8 sm:max-w-[440px]"
+          >
+            <input
+              ref={inputRef}
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search Google..."
+              aria-label="Search Google"
+              className="liquid-glass w-full rounded-full py-3 pl-5 pr-11 text-[13.5px] font-medium text-[var(--ink)] placeholder:text-[var(--ink-2)] focus:border-[var(--border-active)] focus:outline-none"
+            />
+            {query ? (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Clear search"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-2)] transition hover:text-[var(--ink)]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                aria-label="Search Google"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--accent)] transition hover:scale-110"
+              >
+                <Search className="h-4 w-4" />
+              </button>
+            )}
+          </form>
         </motion.div>
-      </div>
-
-      {/* Bottom Search Pill (Right above the Dock, BetterTab-inspired) */}
-      <div className="relative z-30 mx-auto w-full max-w-[340px]">
-        <AnimatePresence>
-          {searchFocused && query.trim().length > 0 && (
-            <motion.div
-              initial={{ opacity: 0, y: 10, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 8, scale: 0.97 }}
-              transition={{ duration: 0.18 }}
-              className="glass mb-2 overflow-hidden rounded-2xl p-1.5 shadow-2xl"
-            >
-              {searchResults.length > 0 ? (
-                <div className="flex flex-col gap-0.5">
-                  {searchResults.map((res) => (
-                    <button
-                      key={res.id}
-                      type="button"
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        res.action();
-                        setQuery('');
-                        setSearchFocused(false);
-                      }}
-                      className="flex flex-col rounded-xl px-3 py-2 text-left transition hover:bg-[var(--surface-sub)]"
-                    >
-                      <span className="text-xs font-semibold text-[var(--ink)]">{res.title}</span>
-                      <span className="text-[10.5px] text-[var(--ink-3)]">{res.subtitle}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    window.open(
-                      `https://www.google.com/search?q=${encodeURIComponent(query.trim())}`,
-                      '_blank',
-                      'noopener,noreferrer'
-                    );
-                    setQuery('');
-                    setSearchFocused(false);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs text-[var(--ink-2)] transition hover:bg-[var(--surface-sub)] hover:text-[var(--ink)]"
-                >
-                  <Search className="h-3.5 w-3.5 text-[var(--accent)]" />
-                  <span className="truncate">Search Google for &ldquo;{query.trim()}&rdquo;</span>
-                </button>
-              )}
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        <form onSubmit={handleSearchSubmit} className="relative">
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onFocus={() => setSearchFocused(true)}
-            onBlur={() => setTimeout(() => setSearchFocused(false), 120)}
-            placeholder="Search"
-            aria-label="Search studios, todos, notes, or Google"
-            className="liquid-glass w-full rounded-full py-3 pl-5 pr-11 text-[13.5px] font-medium text-[var(--ink)] placeholder:text-[var(--ink-2)] focus:border-[var(--border-active)] focus:outline-none"
-          />
-          {query ? (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              aria-label="Clear search"
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-2)] transition hover:text-[var(--ink)]"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          ) : (
-            <button
-              type="submit"
-              aria-label="Submit search"
-              className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--ink-2)] transition hover:text-[var(--ink)]"
-            >
-              <Search className="h-4 w-4" />
-            </button>
-          )}
-        </form>
       </div>
     </div>
   );
