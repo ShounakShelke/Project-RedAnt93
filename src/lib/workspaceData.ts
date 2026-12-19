@@ -11,6 +11,17 @@ import { getStudyDateKey } from './dateUtils';
 
 const OS_STORAGE_KEY = 'redant93_os_v2';
 
+export interface ArchiveEvent {
+  id: string;
+  kind: 'todo' | 'reminder' | 'alarm';
+  title: string;
+  notes?: string;
+  dueDate?: string;
+  dueTime?: string;
+  action: 'completed' | 'archived' | 'snoozed' | 'dismissed' | 'fired';
+  at: string;
+}
+
 export interface RedAntOSData {
   dailySkills: DailySkillItem[];
   languages: CustomLanguage[];
@@ -26,6 +37,7 @@ export interface RedAntOSData {
   todoMeta: Record<string, { notes?: string; dueDate?: string; dueTime?: string }>;
   reminderMeta: Record<string, { date?: string; notes?: string }>;
   examMeta: Record<string, { category?: string; color?: string }>;
+  archiveHistory?: ArchiveEvent[];
   osUpdatedAt?: string;
 }
 
@@ -278,6 +290,7 @@ export function loadOSData(): RedAntOSData {
       todoMeta: parsed.todoMeta || {},
       reminderMeta: parsed.reminderMeta || {},
       examMeta: parsed.examMeta || {},
+      archiveHistory: Array.isArray(parsed.archiveHistory) ? parsed.archiveHistory : [],
       osUpdatedAt: parsed.osUpdatedAt,
     };
   } catch {
@@ -296,6 +309,7 @@ export function loadOSData(): RedAntOSData {
       todoMeta: {},
       reminderMeta: {},
       examMeta: {},
+      archiveHistory: [],
     };
   }
 }

@@ -41,7 +41,7 @@ import {
   showSystemNotification,
 } from './lib/notifications';
 import { ambientAudio, playChime } from './lib/soundAndFx';
-import { loadOSData, saveOSData, type RedAntOSData } from './lib/workspaceData';
+import { loadOSData, saveOSData, type ArchiveEvent, type RedAntOSData } from './lib/workspaceData';
 import type { HomePreferences, ModalType, ReminderItem, SecurityAlertInfo } from './types';
 
 const HOME_PREFS_KEY = 'redant93_home_prefs_v1';
@@ -149,6 +149,22 @@ export function App() {
         100
     );
   }, [osData.dailySkills, store.dailyPct]);
+
+  const pushArchiveEvent = useCallback(
+    (ev: Omit<ArchiveEvent, 'id' | 'at'>) => {
+      const entry: ArchiveEvent = {
+        ...ev,
+        id: uid('arc'),
+        at: new Date().toISOString(),
+      };
+      setOsData((prev) => ({
+        ...prev,
+        archiveHistory: [entry, ...(prev.archiveHistory || [])].slice(0, 300),
+        osUpdatedAt: entry.at,
+      }));
+    },
+    []
+  );
 
   // Track triggered alarms & 10-min-before heads-up alerts so they don't repeat
   const triggeredTodoAlarmsRef = useRef<Set<string>>(new Set());
@@ -1016,13 +1032,48 @@ export function App() {
                         osUpdatedAt: new Date().toISOString(),
                       }));
                     }}
-                    onToggle={store.toggleTodo}
+                    onToggle={(id) => {
+                      const target = state.todos.find((x) => x.id === id);
+                      if (target && !target.done) {
+                        const meta = osData.todoMeta?.[id];
+                        pushArchiveEvent({
+                          kind: 'todo',
+                          title: target.title,
+                          notes: meta?.notes,
+                          dueDate: meta?.dueDate,
+                          dueTime: meta?.dueTime,
+                          action: 'completed',
+                        });
+                      }
+                      store.toggleTodo(id);
+                    }}
                     onDelete={(id) => {
                       store.deleteTodo(id);
                       setOsData((prev) => {
+                        const target = state.todos.find((x) => x.id === id);
+                        const meta = prev.todoMeta?.[id];
                         const nextMeta = { ...(prev.todoMeta || {}) };
                         delete nextMeta[id];
-                        return { ...prev, todoMeta: nextMeta, osUpdatedAt: new Date().toISOString() };
+                        const entry: ArchiveEvent[] = target
+                          ? [
+                              {
+                                id: uid('arc'),
+                                kind: 'todo',
+                                title: target.title,
+                                notes: meta?.notes,
+                                dueDate: meta?.dueDate,
+                                dueTime: meta?.dueTime,
+                                action: 'archived',
+                                at: new Date().toISOString(),
+                              },
+                            ]
+                          : [];
+                        return {
+                          ...prev,
+                          todoMeta: nextMeta,
+                          archiveHistory: [...entry, ...(prev.archiveHistory || [])].slice(0, 300),
+                          osUpdatedAt: new Date().toISOString(),
+                        };
                       });
                     }}
                     onClearDone={store.clearDoneTodos}
@@ -1249,6 +1300,7 @@ export function App() {
                   mockSessions={state.mockSessions}
                   vocabEntries={state.vocabEntries}
                   drafts={state.drafts}
+                  archiveHistory={osData.archiveHistory || []}
                   onClose={() => setActiveModal(null)}
                 />
               )}

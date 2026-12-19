@@ -29,6 +29,7 @@ import {
   showSystemNotification,
 } from '../lib/notifications';
 import { isSupabaseConfigured, type RealtimeConnectionStatus } from '../lib/supabase';
+import type { ArchiveEvent } from '../lib/workspaceData';
 import type {
   AppSettings,
   DailyJournalLog,
@@ -218,6 +219,7 @@ interface ActivityLogModalProps {
   mockSessions: MockSession[];
   vocabEntries: VocabEntry[];
   drafts: WritingDraft[];
+  archiveHistory?: ArchiveEvent[];
   onClose: () => void;
 }
 
@@ -228,9 +230,10 @@ export const ActivityLogModal: React.FC<ActivityLogModalProps> = ({
   mockSessions,
   vocabEntries,
   drafts,
+  archiveHistory = [],
   onClose,
 }) => {
-  const [archiveTab, setArchiveTab] = useState<'logs' | 'mocks' | 'vocab' | 'drafts'>('logs');
+  const [archiveTab, setArchiveTab] = useState<'logs' | 'mocks' | 'vocab' | 'drafts' | 'archive'>('logs');
 
   const entries = useMemo(() => {
     const merged = { ...journals, [todayKey]: todayJournal };
@@ -304,6 +307,7 @@ export const ActivityLogModal: React.FC<ActivityLogModalProps> = ({
           { id: 'mocks' as const, label: `Mocks (${mockSessions.length})` },
           { id: 'vocab' as const, label: `Vocab (${vocabEntries.length})` },
           { id: 'drafts' as const, label: `Drafts (${drafts.length})` },
+          { id: 'archive' as const, label: `Tasks & Alarms (${archiveHistory.length})` },
         ].map((t) => (
           <button
             key={t.id}
@@ -401,6 +405,38 @@ export const ActivityLogModal: React.FC<ActivityLogModalProps> = ({
                     &ldquo;{v.sentence}&rdquo;
                   </p>
                 )}
+              </div>
+            ))
+          ))}
+
+        {archiveTab === 'archive' &&
+          (archiveHistory.length === 0 ? (
+            <div className="py-6 text-center text-xs text-[var(--ink-3)]">
+              No archived tasks, reminders, or alarm events yet.
+            </div>
+          ) : (
+            archiveHistory.map((ev) => (
+              <div
+                key={ev.id}
+                className="rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <strong className="text-[var(--ink)]">{ev.title}</strong>
+                  <span className="lang-tag uppercase">
+                    {ev.kind} · {ev.action}
+                  </span>
+                </div>
+                {(ev.dueDate || ev.dueTime) && (
+                  <div className="mt-1 font-mono text-[10.5px] text-[var(--accent)]">
+                    Scheduled: {ev.dueDate || 'Daily'} {ev.dueTime || ''}
+                  </div>
+                )}
+                {ev.notes && (
+                  <p className="mt-1 text-[11px] text-[var(--ink-2)]">{ev.notes}</p>
+                )}
+                <div className="mt-1 font-mono text-[9.5px] text-[var(--ink-3)]">
+                  {new Date(ev.at).toLocaleString()}
+                </div>
               </div>
             ))
           ))}
