@@ -23,6 +23,11 @@ import {
 } from 'lucide-react';
 import { RedAntLogo } from './RedAntLogo';
 import { formatReadableDate } from '../lib/dateUtils';
+import {
+  getNotificationPermission,
+  requestNotificationPermission,
+  showSystemNotification,
+} from '../lib/notifications';
 import { isSupabaseConfigured, type RealtimeConnectionStatus } from '../lib/supabase';
 import type {
   AppSettings,
@@ -507,6 +512,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         ? `Last synced ${new Date(lastSyncedAt).toLocaleTimeString()}`
         : 'Ready to sync across devices';
 
+  const [notifPerm, setNotifPerm] = useState(() => getNotificationPermission());
+
+  const handleEnableNotifications = async () => {
+    const res = await requestNotificationPermission();
+    setNotifPerm(res);
+    if (res === 'granted') {
+      await showSystemNotification({
+        title: 'Project RedAnt93 Notifications Enabled',
+        body: 'You will receive 10-min heads-up alerts and alarm popups on this device.',
+        tag: 'redant93_test_notif',
+      });
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* Header with RedAnt93 Branding (moved from TopBar) */}
@@ -615,6 +634,24 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <VolumeX className="h-3.5 w-3.5" />
             )}
             <span>{ambientActive ? 'Noise ON' : 'Noise OFF'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleEnableNotifications}
+            className={`chip-btn justify-center py-2 text-[11.5px] ${
+              notifPerm === 'granted'
+                ? 'border-emerald-400/50 bg-emerald-500/12 text-emerald-300'
+                : 'border-[var(--border-active)]'
+            }`}
+          >
+            <span>
+              {notifPerm === 'granted'
+                ? 'Alerts ON'
+                : notifPerm === 'denied'
+                  ? 'Alerts Blocked'
+                  : 'Enable Alerts'}
+            </span>
           </button>
 
           <button

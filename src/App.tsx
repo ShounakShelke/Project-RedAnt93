@@ -35,6 +35,11 @@ import { WritingSpeakingLab } from './components/WritingSpeakingLab';
 import { useRedAntStore } from './hooks/useRedAntStore';
 import { uid } from './lib/dateUtils';
 import { isGoogleConnected } from './lib/googleSync';
+import {
+  alarmEngine,
+  formatHHMMOffset,
+  showSystemNotification,
+} from './lib/notifications';
 import { ambientAudio, playChime } from './lib/soundAndFx';
 import { loadOSData, saveOSData, type RedAntOSData } from './lib/workspaceData';
 import type { HomePreferences, ModalType, ReminderItem, SecurityAlertInfo } from './types';
@@ -145,8 +150,15 @@ export function App() {
     );
   }, [osData.dailySkills, store.dailyPct]);
 
-  // Track triggered timed-todo alarms + pull-first single-DB cross-device sync (MacBook <-> Samsung S23 FE)
+  // Track triggered alarms & 10-min-before heads-up alerts so they don't repeat
   const triggeredTodoAlarmsRef = useRef<Set<string>>(new Set());
+  const triggeredHeadsUpRef = useRef<Set<string>>(new Set());
+  const [activeAlarm, setActiveAlarm] = useState<{
+    id: string;
+    kind: 'reminder' | 'todo';
+    time: string;
+    label: string;
+  } | null>(null);
   const osSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastAppliedRemoteOsTsRef = useRef<string>('');
   const lastSyncedOsRef = useRef<string>('');
@@ -314,20 +326,45 @@ export function App() {
     showToast('Synced! Auto-syncing every 1 hour.', 'success');
   }, [store, showToast]);
 
-  // Check timed reminders & timed todos every 5 seconds for Home Screen alarms
+  // Check timed reminders & timed todos every 5 seconds for:
+  // (1) 10-min-before heads-up notification (Notification Center + homepage)
+  // (2) Exact-time looping alarm popup + sound + Notification Center until Snooze / Shut Off
   useEffect(() => {
     if (!unlocked) return;
     const checkAlarms = () => {
       const current = new Date();
-      const hhmm = `${String(current.getHours()).padStart(2, '0')}:${String(current.getMinutes()).padStart(2, '0')}`;
+      const nowHHMM = formatHHMMOffset(current, 0);
+      const tenMinLaterHHMM = formatHHMMOffset(current, 10);
       const todayIso = current.toISOString().slice(0, 10);
 
       for (const r of state.reminders) {
         const meta = osData.reminderMeta?.[r.id];
         const dateMatches = !meta?.date || meta.date === todayIso;
-        if (dateMatches && r.remind_time === hhmm && r.triggered_date !== todayIso) {
-          setActiveReminderBanner(r);
-          if (soundEnabled) playChime('streak');
+        if (!dateMatches) continue;
+
+        // 10-minute heads-up
+        const huKey = `rem_10_${r.id}_${todayIso}_${r.remind_time}`;
+        if (r.remind_time === tenMinLaterHHMM && !triggeredHeadsUpRef.current.has(huKey)) {
+          triggeredHeadsUpRef.current.add(huKey);
+          showToast(`⏰ In 10 min (${r.remind_time}): ${r.label}`, 'default');
+          if (soundEnabled) playChime('pop');
+          void showSystemNotification({
+            title: `In 10 minutes · ${r.remind_time}`,
+            body: meta?.notes ? `${r.label} — ${meta.notes}` : r.label,
+            tag: huKey,
+          });
+        }
+
+        // Exact-time looping alarm
+        if (r.remind_time === nowHHMM && r.triggered_date !== todayIso) {
+          setActiveAlarm({ id: r.id, kind: 'reminder', time: r.remind_time, label: r.label });
+          if (soundEnabled) alarmEngine.start();
+          void showSystemNotification({
+            title: `🔔 Alarm · ${r.remind_time}`,
+            body: meta?.notes ? `${r.label} — ${meta.notes}` : r.label,
+            tag: `rem_alarm_${r.id}_${todayIso}`,
+            requireInteraction: true,
+          });
           store.markReminderTriggered(r.id, todayIso);
           return;
         }
@@ -338,17 +375,33 @@ export function App() {
         const meta = osData.todoMeta?.[t.id];
         if (!meta?.dueTime) continue;
         const dateMatches = !meta.dueDate || meta.dueDate === todayIso;
-        const alarmKey = `${t.id}_${todayIso}_${meta.dueTime}`;
-        if (dateMatches && meta.dueTime === hhmm && !triggeredTodoAlarmsRef.current.has(alarmKey)) {
-          triggeredTodoAlarmsRef.current.add(alarmKey);
-          setActiveReminderBanner({
-            id: t.id,
-            remind_time: meta.dueTime,
-            label: `Task: ${t.title}`,
-            triggered_date: todayIso,
-            created_at: t.created_at,
+        if (!dateMatches) continue;
+
+        // 10-minute heads-up
+        const huKey = `todo_10_${t.id}_${todayIso}_${meta.dueTime}`;
+        if (meta.dueTime === tenMinLaterHHMM && !triggeredHeadsUpRef.current.has(huKey)) {
+          triggeredHeadsUpRef.current.add(huKey);
+          showToast(`⏰ Task in 10 min (${meta.dueTime}): ${t.title}`, 'default');
+          if (soundEnabled) playChime('pop');
+          void showSystemNotification({
+            title: `Task in 10 min · ${meta.dueTime}`,
+            body: meta.notes ? `${t.title} — ${meta.notes}` : t.title,
+            tag: huKey,
           });
-          if (soundEnabled) playChime('streak');
+        }
+
+        // Exact-time looping alarm
+        const alarmKey = `${t.id}_${todayIso}_${meta.dueTime}`;
+        if (meta.dueTime === nowHHMM && !triggeredTodoAlarmsRef.current.has(alarmKey)) {
+          triggeredTodoAlarmsRef.current.add(alarmKey);
+          setActiveAlarm({ id: t.id, kind: 'todo', time: meta.dueTime, label: t.title });
+          if (soundEnabled) alarmEngine.start();
+          void showSystemNotification({
+            title: `🔔 Task Alarm · ${meta.dueTime}`,
+            body: meta.notes ? `${t.title} — ${meta.notes}` : t.title,
+            tag: `todo_alarm_${t.id}_${todayIso}`,
+            requireInteraction: true,
+          });
           return;
         }
       }
@@ -356,7 +409,16 @@ export function App() {
     checkAlarms();
     const t = setInterval(checkAlarms, 5000);
     return () => clearInterval(t);
-  }, [unlocked, state.reminders, state.todos, osData.reminderMeta, osData.todoMeta, soundEnabled, store]);
+  }, [
+    unlocked,
+    state.reminders,
+    state.todos,
+    osData.reminderMeta,
+    osData.todoMeta,
+    soundEnabled,
+    store,
+    showToast,
+  ]);
 
   const requestLockFullscreen = useCallback(() => {
     const el = document.documentElement;
@@ -637,6 +699,79 @@ export function App() {
           )}
         </AnimatePresence>
       </div>
+
+      {/* Persistent Alarm Overlay Popup (loops sound & stays until Snooze +10m or Shut Off) */}
+      <AnimatePresence>
+        {activeAlarm && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[150] flex items-center justify-center bg-black/70 p-4 backdrop-blur-xl"
+          >
+            <motion.div
+              initial={{ scale: 0.9, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              exit={{ scale: 0.9, y: 20 }}
+              className="glass relative w-full max-w-sm rounded-3xl border-[var(--accent)] p-6 text-center shadow-[0_0_60px_var(--accent-glow)]"
+            >
+              <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)]">
+                <BellRing className="h-7 w-7 animate-bounce" />
+              </div>
+              <div className="font-mono text-3xl font-extrabold tracking-tight text-[var(--accent)]">
+                {activeAlarm.time}
+              </div>
+              <div className="mt-1.5 font-display text-lg font-bold text-[var(--ink)]">
+                {activeAlarm.label}
+              </div>
+              <p className="mt-1 text-xs text-[var(--ink-3)]">
+                {activeAlarm.kind === 'todo' ? 'Scheduled Task Alarm' : 'Scheduled Reminder Alarm'}
+              </p>
+
+              <div className="mt-5 grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    alarmEngine.stop();
+                    if (activeAlarm.kind === 'reminder') {
+                      store.snoozeReminder(activeAlarm.id, 10);
+                    } else {
+                      const nextTime = formatHHMMOffset(new Date(), 10);
+                      setOsData((prev) => ({
+                        ...prev,
+                        todoMeta: {
+                          ...(prev.todoMeta || {}),
+                          [activeAlarm.id]: {
+                            ...(prev.todoMeta?.[activeAlarm.id] || {}),
+                            dueTime: nextTime,
+                          },
+                        },
+                        osUpdatedAt: new Date().toISOString(),
+                      }));
+                    }
+                    setActiveAlarm(null);
+                    showToast('Alarm snoozed for 10 min', 'default');
+                  }}
+                  className="chip-btn justify-center py-3 text-xs font-semibold"
+                >
+                  Snooze +10m
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    alarmEngine.stop();
+                    setActiveAlarm(null);
+                    showToast('Alarm dismissed', 'success');
+                  }}
+                  className="chip-btn accent justify-center py-3 text-xs font-bold"
+                >
+                  Shut Off
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* UNCHANGED Access Key Password Security Gate */}
       <AnimatePresence>

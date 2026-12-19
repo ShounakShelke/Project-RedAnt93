@@ -15,7 +15,7 @@ interface AccessGateProps {
 
 export const AccessGate: React.FC<AccessGateProps> = ({
   onUnlock,
-  subtitle = 'IELTS Academic & Goethe-Zertifikat A2 Command Center',
+  subtitle = '',
   submitLabel = 'Unlock Workspace',
   onCancel,
   zIndexClass = 'z-50',
@@ -108,7 +108,7 @@ export const AccessGate: React.FC<AccessGateProps> = ({
         <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--ink)]">
           Project RedAnt93
         </h1>
-        <p className="mt-1 text-xs text-[var(--ink-2)]">{subtitle}</p>
+        {subtitle && <p className="mt-1 text-xs text-[var(--ink-2)]">{subtitle}</p>}
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-3">
           <div className="relative">
