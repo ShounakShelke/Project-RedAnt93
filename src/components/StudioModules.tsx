@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { X, Plus, Play, CheckCircle2, Code2, BrainCircuit, FlaskConical, GraduationCap, NotebookPen, ExternalLink, Trash2, Cloud, Link2, Check } from 'lucide-react';
+import { X, Plus, Play, CheckCircle2, Code2, BrainCircuit, FlaskConical, GraduationCap, ExternalLink, Trash2, Cloud, Link2, Check, Star } from 'lucide-react';
 import { uid } from '../lib/dateUtils';
 import {
   connectGoogleOAuth,
@@ -579,88 +579,198 @@ export const SemesterModal: React.FC<SemesterModalProps> = ({ courses, onChange,
   );
 };
 
-/* ======================== NOTES & MIND MAP ======================== */
+/* ======================== NOTES (BETTER-TAB / APPLE NOTES DITTO UI) ======================== */
 interface NotesModalProps {
   notes: MindNote[];
   onChange: (next: MindNote[]) => void;
   onClose: () => void;
 }
 
+function formatShortTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+}
+
+function formatFullTimestamp(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const datePart = d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  const timePart = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toLowerCase();
+  return `${datePart} at ${timePart}`;
+}
+
 export const NotesModal: React.FC<NotesModalProps> = ({ notes, onChange, onClose }) => {
-  const [selectedId, setSelectedId] = useState(notes[0]?.id || '');
-  const active = notes.find((n) => n.id === selectedId) || notes[0];
+  const sortedNotes = [...notes].sort((a, b) => {
+    const starDiff = (b.starred ? 1 : 0) - (a.starred ? 1 : 0);
+    if (starDiff !== 0) return starDiff;
+    return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+  });
+
+  const [selectedId, setSelectedId] = useState(sortedNotes[0]?.id || '');
+  const active = sortedNotes.find((n) => n.id === selectedId) || sortedNotes[0];
 
   const createNote = () => {
     const n: MindNote = {
       id: uid('note'),
-      title: 'Untitled Note',
+      title: '',
       category: 'General',
       content: '',
+      starred: false,
       updatedAt: new Date().toISOString(),
     };
     onChange([n, ...notes]);
     setSelectedId(n.id);
   };
 
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-purple-500/20 text-purple-400">
-            <NotebookPen className="h-5 w-5" />
-          </span>
-          <div>
-            <h2 className="font-display text-xl font-bold">Notes &amp; Study Sheets</h2>
-            <p className="text-[11px] text-[var(--ink-3)]">Fast Markdown notes for IELTS, Goethe, DSA &amp; Research</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={createNote} className="chip-btn accent"><Plus className="h-3.5 w-3.5" /> New Note</button>
-          <button type="button" onClick={onClose} className="chip-btn px-2.5 py-1.5"><X className="h-4 w-4" /></button>
-        </div>
-      </div>
+  const updateActive = (patch: Partial<MindNote>) => {
+    if (!active) return;
+    onChange(
+      notes.map((x) =>
+        x.id === active.id
+          ? { ...x, ...patch, updatedAt: new Date().toISOString() }
+          : x
+      )
+    );
+  };
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-[200px_1fr]">
-        <div className="flex max-h-[380px] flex-col gap-1.5 overflow-y-auto">
-          {notes.map((n) => (
-            <button
-              key={n.id}
-              type="button"
-              onClick={() => setSelectedId(n.id)}
-              className={`rounded-xl border p-2.5 text-left ${
-                active?.id === n.id
-                  ? 'border-purple-400/60 bg-purple-500/15'
-                  : 'border-[var(--border-outer)] bg-[var(--surface-sub)]'
-              }`}
-            >
-              <div className="truncate text-xs font-bold">{n.title}</div>
-              <div className="font-mono text-[9.5px] text-[var(--ink-3)]">{n.category}</div>
-            </button>
-          ))}
+  const deleteActive = () => {
+    if (!active) return;
+    const remaining = notes.filter((x) => x.id !== active.id);
+    onChange(remaining);
+    setSelectedId(remaining[0]?.id || '');
+  };
+
+  return (
+    <div className="flex h-[min(78vh,640px)] w-full flex-col overflow-hidden rounded-[26px] border border-white/15 bg-[#1a2228]/78 text-white shadow-[0_30px_90px_rgba(0,0,0,0.55)] backdrop-blur-3xl sm:flex-row">
+      {/* Left Sidebar */}
+      <aside className="flex w-full shrink-0 flex-col border-b border-white/10 bg-black/15 p-4 sm:w-[250px] sm:border-b-0 sm:border-r">
+        <div className="mb-4 flex items-center justify-between px-1">
+          <h2 className="font-display text-[20px] font-bold tracking-tight text-white">Notes</h2>
+          <button
+            type="button"
+            onClick={createNote}
+            title="New note"
+            aria-label="New note"
+            className="grid h-8 w-8 place-items-center rounded-full bg-white/12 text-white transition hover:bg-white/22 active:scale-95"
+          >
+            <Plus className="h-4 w-4" />
+          </button>
         </div>
-        {active && (
-          <div className="space-y-2 rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] p-3.5">
-            <div className="flex gap-2">
-              <input
-                className="input-clean font-display font-bold"
-                value={active.title}
-                onChange={(e) => onChange(notes.map((x) => (x.id === active.id ? { ...x, title: e.target.value } : x)))}
-              />
+
+        <div className="flex max-h-[140px] flex-col gap-1.5 overflow-y-auto pr-0.5 sm:max-h-none sm:flex-1">
+          {sortedNotes.length === 0 ? (
+            <button
+              type="button"
+              onClick={createNote}
+              className="rounded-xl border border-dashed border-white/20 px-3 py-4 text-center text-xs text-white/55 hover:border-white/40 hover:text-white/80"
+            >
+              Tap + to create your first note
+            </button>
+          ) : (
+            sortedNotes.map((n) => {
+              const isSelected = active?.id === n.id;
+              const preview = n.content.trim().split('\n')[0] || 'No more text';
+              return (
+                <button
+                  key={n.id}
+                  type="button"
+                  onClick={() => setSelectedId(n.id)}
+                  className={`w-full rounded-xl px-3.5 py-2.5 text-left transition ${
+                    isSelected
+                      ? 'bg-white/18 text-white shadow-sm'
+                      : 'text-white/80 hover:bg-white/8'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="truncate text-[13.5px] font-semibold">
+                      {n.title.trim() || 'New note'}
+                    </span>
+                    {n.starred && (
+                      <Star className="h-3 w-3 shrink-0 fill-amber-300 text-amber-300" />
+                    )}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-2 text-[11.5px] text-white/55">
+                    <span className="shrink-0">{formatShortTime(n.updatedAt)}</span>
+                    <span className="truncate">{preview}</span>
+                  </div>
+                </button>
+              );
+            })
+          )}
+        </div>
+      </aside>
+
+      {/* Right Editor Pane */}
+      <div className="relative flex min-h-0 flex-1 flex-col p-5 sm:p-7">
+        {/* Top-Right Circular Action Buttons (Star, Delete, Close) */}
+        <div className="absolute right-4 top-4 flex items-center gap-2">
+          {active && (
+            <>
               <button
                 type="button"
-                onClick={() => onChange(notes.filter((x) => x.id !== active.id))}
-                className="chip-btn text-rose-400"
+                onClick={() => updateActive({ starred: !active.starred })}
+                title={active.starred ? 'Unstar note' : 'Star note'}
+                aria-label="Toggle star"
+                className="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white/75 transition hover:bg-white/20 hover:text-amber-300"
+              >
+                <Star
+                  className={`h-3.5 w-3.5 ${
+                    active.starred ? 'fill-amber-300 text-amber-300' : ''
+                  }`}
+                />
+              </button>
+              <button
+                type="button"
+                onClick={deleteActive}
+                title="Delete note"
+                aria-label="Delete note"
+                className="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white/65 transition hover:bg-rose-500/30 hover:text-rose-200"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            title="Close Notes"
+            aria-label="Close Notes"
+            className="grid h-8 w-8 place-items-center rounded-full bg-white/10 text-white/80 transition hover:bg-white/20 hover:text-white"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {active ? (
+          <>
+            <input
+              type="text"
+              value={active.title}
+              onChange={(e) => updateActive({ title: e.target.value })}
+              placeholder="Title"
+              className="w-full bg-transparent pr-28 font-display text-[28px] font-bold leading-tight tracking-tight text-white placeholder:text-white/40 focus:outline-none sm:text-[32px]"
+            />
+            <div className="mt-1.5 text-[12px] text-white/55">
+              {formatFullTimestamp(active.updatedAt)}
             </div>
             <textarea
-              rows={11}
               value={active.content}
-              onChange={(e) => onChange(notes.map((x) => (x.id === active.id ? { ...x, content: e.target.value, updatedAt: new Date().toISOString() } : x)))}
-              placeholder="Write Markdown notes..."
-              className="input-clean font-mono text-xs leading-relaxed"
+              onChange={(e) => updateActive({ content: e.target.value })}
+              placeholder="Start writing..."
+              className="mt-5 w-full flex-1 resize-none bg-transparent text-[15px] leading-relaxed text-white/90 placeholder:text-white/35 focus:outline-none"
             />
+          </>
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center text-white/55">
+            <p className="text-sm">No note selected</p>
+            <button
+              type="button"
+              onClick={createNote}
+              className="rounded-full bg-white/15 px-4 py-2 text-xs font-semibold text-white hover:bg-white/25"
+            >
+              + Create Note
+            </button>
           </div>
         )}
       </div>

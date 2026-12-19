@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import type { PomodoroState } from './CenterClockWidget';
+import { RedAntLogo } from './RedAntLogo';
 import type { ExamItem, HomePreferences, ModalType, Theme } from '../types';
 
 interface MinimalHomeProps {
@@ -126,73 +127,86 @@ export const MinimalHome: React.FC<MinimalHomeProps> = ({
     <div className="relative flex min-h-screen flex-col justify-between px-4 pb-28 pt-5 sm:px-7 sm:pt-6">
       {/* Top Minimal Corner Controls (macOS Liquid Glass) */}
       <div className="relative z-40 flex items-center justify-between gap-3">
-        {/* Top-Left: 2-Mode Toggle Pill — Lock Screen & Widgets (both icon + text) */}
-        <div
-          className="liquid-glass flex items-center gap-1 rounded-full p-1"
-          role="group"
-          aria-label="Lock Screen and Widgets mode toggle"
-        >
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTopToggle('lock');
-              onOpenLockScreen();
-            }}
-            className={`relative flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
-              activeTopToggle === 'lock'
-                ? theme === 'dark'
-                  ? 'text-[#090d16]'
-                  : 'text-white'
-                : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-            }`}
+        {/* Top-Left: 2-Mode Toggle Pill — Lock Screen & Widgets + Brand under toggle */}
+        <div className="flex flex-col items-start gap-2">
+          <div
+            className="liquid-glass flex items-center gap-1 rounded-full p-1"
+            role="group"
+            aria-label="Lock Screen and Widgets mode toggle"
           >
-            {activeTopToggle === 'lock' && (
-              <motion.span
-                layoutId="top-mode-pill"
-                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                className={`absolute inset-0 rounded-full ${
-                  theme === 'dark'
-                    ? 'bg-[var(--accent)] shadow-[0_2px_14px_var(--accent-glow)]'
-                    : 'bg-[var(--ink)] shadow-[0_2px_12px_rgba(61,28,79,0.28)]'
-                }`}
-              />
-            )}
-            <span className="relative z-10 flex items-center gap-1.5">
-              <Lock className="h-3.5 w-3.5" />
-              <span>Lock Screen</span>
-            </span>
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTopToggle('lock');
+                onOpenLockScreen();
+              }}
+              title="Lock Screen (Option+L)"
+              className={`relative flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
+                activeTopToggle === 'lock'
+                  ? theme === 'dark'
+                    ? 'text-[#090d16]'
+                    : 'text-white'
+                  : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+              }`}
+            >
+              {activeTopToggle === 'lock' && (
+                <motion.span
+                  layoutId="top-mode-pill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className={`absolute inset-0 rounded-full ${
+                    theme === 'dark'
+                      ? 'bg-[var(--accent)] shadow-[0_2px_14px_var(--accent-glow)]'
+                      : 'bg-[var(--ink)] shadow-[0_2px_12px_rgba(61,28,79,0.28)]'
+                  }`}
+                />
+              )}
+              <span className="relative z-10 flex items-center gap-1.5">
+                <Lock className="h-3.5 w-3.5" />
+                <span>Lock Screen</span>
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTopToggle('widgets');
-              onOpenWidgetScreen();
-            }}
-            className={`relative flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
-              activeTopToggle === 'widgets'
-                ? theme === 'dark'
-                  ? 'text-[#090d16]'
-                  : 'text-white'
-                : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-            }`}
-          >
-            {activeTopToggle === 'widgets' && (
-              <motion.span
-                layoutId="top-mode-pill"
-                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                className={`absolute inset-0 rounded-full ${
-                  theme === 'dark'
-                    ? 'bg-[var(--accent)] shadow-[0_2px_14px_var(--accent-glow)]'
-                    : 'bg-[var(--ink)] shadow-[0_2px_12px_rgba(61,28,79,0.28)]'
-                }`}
-              />
-            )}
-            <span className="relative z-10 flex items-center gap-1.5">
-              <LayoutDashboard className="h-3.5 w-3.5" />
-              <span>Widgets</span>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTopToggle('widgets');
+                onOpenWidgetScreen();
+              }}
+              title="Widgets (Option+W)"
+              className={`relative flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
+                activeTopToggle === 'widgets'
+                  ? theme === 'dark'
+                    ? 'text-[#090d16]'
+                    : 'text-white'
+                  : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+              }`}
+            >
+              {activeTopToggle === 'widgets' && (
+                <motion.span
+                  layoutId="top-mode-pill"
+                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                  className={`absolute inset-0 rounded-full ${
+                    theme === 'dark'
+                      ? 'bg-[var(--accent)] shadow-[0_2px_14px_var(--accent-glow)]'
+                      : 'bg-[var(--ink)] shadow-[0_2px_12px_rgba(61,28,79,0.28)]'
+                  }`}
+                />
+              )}
+              <span className="relative z-10 flex items-center gap-1.5">
+                <LayoutDashboard className="h-3.5 w-3.5" />
+                <span>Widgets</span>
+              </span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5 pl-1.5 opacity-90">
+            <span className="grid h-5 w-5 place-items-center rounded-md bg-black">
+              <RedAntLogo size={13} />
             </span>
-          </button>
+            <span className="font-display text-[12px] font-bold tracking-tight text-[var(--ink)]">
+              Project RedAnt93
+            </span>
+          </div>
         </div>
 
         {/* Top-Right: Fullscreen, Control Center, Apps Grid, Theme Toggle */}

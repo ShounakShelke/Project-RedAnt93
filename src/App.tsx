@@ -343,9 +343,24 @@ export function App() {
     };
   }, [unlocked, state.settings.idleLockMinutes, lockScreenOpen, openLockScreen]);
 
-  // Esc key handler (never bypasses Lock Screen)
+  // Keyboard shortcuts: Option+L (Lock Screen), Option+W (Widgets), Esc (close)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (unlocked && e.altKey && !e.metaKey && !e.ctrlKey) {
+        if (e.code === 'KeyL') {
+          e.preventDefault();
+          openLockScreen();
+          return;
+        }
+        if (e.code === 'KeyW') {
+          e.preventDefault();
+          if (!lockScreenOpen) {
+            setActiveModal(null);
+            setWidgetScreenOpen((w) => !w);
+          }
+          return;
+        }
+      }
       if (e.key !== 'Escape') return;
       if (pureClockFSOpen) {
         setPureClockFSOpen(false);
@@ -353,11 +368,15 @@ export function App() {
         return;
       }
       if (lockScreenOpen) return;
-      if (activeModal) setActiveModal(null);
+      if (activeModal) {
+        setActiveModal(null);
+        return;
+      }
+      if (widgetScreenOpen) setWidgetScreenOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [pureClockFSOpen, lockScreenOpen, activeModal]);
+  }, [unlocked, pureClockFSOpen, lockScreenOpen, activeModal, widgetScreenOpen, openLockScreen]);
 
   const openPureClockFS = () => {
     setPureClockFSOpen(true);
@@ -713,13 +732,17 @@ export function App() {
               exit={{ opacity: 0, scale: 0.95, y: 12 }}
               transition={{ type: 'spring', stiffness: 360, damping: 28 }}
               onClick={(e) => e.stopPropagation()}
-              className={`glass overflow-y-auto ${
-                activeModal === 'quiz' && quizFullscreen
-                  ? 'h-screen max-h-screen w-screen max-w-none !rounded-none border-0 p-5 sm:p-8'
-                  : isWideModal
-                    ? 'max-h-[88vh] w-full max-w-[920px] p-6'
-                    : 'max-h-[88vh] w-full max-w-[740px] p-6'
-              }`}
+              className={
+                activeModal === 'notes'
+                  ? 'w-full max-w-[920px] p-0'
+                  : `glass overflow-y-auto ${
+                      activeModal === 'quiz' && quizFullscreen
+                        ? 'h-screen max-h-screen w-screen max-w-none !rounded-none border-0 p-5 sm:p-8'
+                        : isWideModal
+                          ? 'max-h-[88vh] w-full max-w-[920px] p-6'
+                          : 'max-h-[88vh] w-full max-w-[740px] p-6'
+                    }`
+              }
             >
               {activeModal === 'todos' && (
                 <div className="space-y-3">
@@ -1066,7 +1089,13 @@ export function App() {
               {activeModal === 'notes' && (
                 <NotesModal
                   notes={osData.notes}
-                  onChange={(notes) => setOsData((p) => ({ ...p, notes }))}
+                  onChange={(notes) =>
+                    setOsData((p) => ({
+                      ...p,
+                      notes,
+                      osUpdatedAt: new Date().toISOString(),
+                    }))
+                  }
                   onClose={() => setActiveModal(null)}
                 />
               )}

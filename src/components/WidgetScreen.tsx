@@ -487,9 +487,6 @@ export const WidgetScreen: React.FC<WidgetScreenProps> = ({
             <h1 className="font-display text-xl font-bold tracking-tight text-[var(--ink)]">
               Widget Explorer
             </h1>
-            <p className="text-[11px] text-[var(--ink-2)]">
-              macOS-style liquid glass widgets · Custom shapes, sizes &amp; live theme
-            </p>
           </div>
         </div>
 

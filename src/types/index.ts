@@ -281,5 +281,6 @@ export interface MindNote {
   title: string;
   category: string;
   content: string;
+  starred?: boolean;
   updatedAt: string;
 }
