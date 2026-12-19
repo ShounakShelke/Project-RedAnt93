@@ -145,44 +145,87 @@ export function App() {
     );
   }, [osData.dailySkills, store.dailyPct]);
 
-  // Track triggered timed-todo alarms + single-DB cross-device OS sync
+  // Track triggered timed-todo alarms + pull-first single-DB cross-device sync (MacBook <-> Samsung S23 FE)
   const triggeredTodoAlarmsRef = useRef<Set<string>>(new Set());
   const osSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastAppliedRemoteOsTsRef = useRef<string>('');
+  const lastSyncedOsRef = useRef<string>('');
+  const hasMountedRef = useRef(false);
   const isApplyingRemoteOsRef = useRef(false);
+  const isApplyingRemotePrefsRef = useRef(false);
 
-  // Persist OS data locally + push to single Supabase DB (debounced) for Phone <-> MacBook sync
+  // Pull-first sync: ALWAYS pull latest __os_bundle__ (osData + homePrefs) from Supabase when arriving
+  useEffect(() => {
+    const bundle = state.settings.widgetLayout.find((w) => w.id === '__os_bundle__') as
+      | (Record<string, unknown> & { osData?: RedAntOSData; homePrefs?: HomePreferences; bundleUpdatedAt?: string })
+      | undefined;
+    if (!bundle) return;
+
+    const remoteTs = bundle.bundleUpdatedAt || bundle.osData?.osUpdatedAt || '';
+    if (!remoteTs || remoteTs === lastAppliedRemoteOsTsRef.current) return;
+
+    const localTs = osData.osUpdatedAt || '';
+    // Adopt remote if local has never synced OR remote is strictly newer
+    if (!localTs || remoteTs > localTs) {
+      lastAppliedRemoteOsTsRef.current = remoteTs;
+      if (bundle.osData) {
+        isApplyingRemoteOsRef.current = true;
+        const merged = { ...bundle.osData, osUpdatedAt: remoteTs };
+        lastSyncedOsRef.current = JSON.stringify(merged);
+        setOsData((prev) => ({ ...prev, ...merged }));
+      }
+      if (bundle.homePrefs) {
+        isApplyingRemotePrefsRef.current = true;
+        setHomePrefs((prev) => ({ ...prev, ...bundle.homePrefs }));
+      }
+    }
+  }, [state.settings.widgetLayout, osData.osUpdatedAt]);
+
+  // Save locally always; push to Supabase ONLY after real user edits (never clobber DB on mount!)
   useEffect(() => {
     saveOSData(osData);
-    if (isApplyingRemoteOsRef.current) {
-      isApplyingRemoteOsRef.current = false;
+    const snapshot = JSON.stringify(osData);
+    if (!hasMountedRef.current) {
+      hasMountedRef.current = true;
+      lastSyncedOsRef.current = snapshot;
       return;
     }
-    if (!unlocked) return;
+    if (isApplyingRemoteOsRef.current) {
+      isApplyingRemoteOsRef.current = false;
+      lastSyncedOsRef.current = snapshot;
+      return;
+    }
+    if (!unlocked || snapshot === lastSyncedOsRef.current) return;
+
     if (osSyncTimerRef.current) clearTimeout(osSyncTimerRef.current);
     osSyncTimerRef.current = setTimeout(() => {
-      const ts = osData.osUpdatedAt || new Date().toISOString();
+      const ts = new Date().toISOString();
+      const nextOs = { ...osData, osUpdatedAt: ts };
       lastAppliedRemoteOsTsRef.current = ts;
-      store.syncRemoteOSBundle({ osData: { ...osData, osUpdatedAt: ts } });
-    }, 800);
+      lastSyncedOsRef.current = JSON.stringify(nextOs);
+      store.syncRemoteOSBundle({ osData: nextOs, homePrefs, bundleUpdatedAt: ts });
+    }, 600);
     return () => {
       if (osSyncTimerRef.current) clearTimeout(osSyncTimerRef.current);
     };
-  }, [osData, unlocked, store]);
+  }, [osData, homePrefs, unlocked, store]);
 
-  // Pull remote OS bundle whenever Supabase Realtime updates app_settings from another device
+  // Immediately pull from single Supabase DB whenever unlocking or returning to the app on phone/Mac
   useEffect(() => {
-    const bundle = state.settings.widgetLayout.find((w) => w.id === '__os_bundle__') as
-      | (Record<string, unknown> & { osData?: RedAntOSData })
-      | undefined;
-    const remoteOs = bundle?.osData;
-    if (!remoteOs || !remoteOs.osUpdatedAt) return;
-    if (remoteOs.osUpdatedAt === lastAppliedRemoteOsTsRef.current) return;
-    if (osData.osUpdatedAt && remoteOs.osUpdatedAt <= osData.osUpdatedAt) return;
-    lastAppliedRemoteOsTsRef.current = remoteOs.osUpdatedAt;
-    isApplyingRemoteOsRef.current = true;
-    setOsData((prev) => ({ ...prev, ...remoteOs }));
-  }, [state.settings.widgetLayout, osData.osUpdatedAt]);
+    if (!unlocked) return;
+    void store.syncNow();
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void store.syncNow();
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [unlocked, store]);
 
   // Apply global Liquid Glass transparency slider to all widgets, dock, notes & modals
   useEffect(() => {
@@ -190,13 +233,26 @@ export function App() {
     document.documentElement.style.setProperty('--glass-opacity', String(alpha));
   }, [homePrefs.glassOpacity]);
 
-  // Persist BetterTab-style homepage appearance preferences
+  // Persist BetterTab-style homepage appearance preferences & push when edited locally
   useEffect(() => {
     try {
       localStorage.setItem(HOME_PREFS_KEY, JSON.stringify(homePrefs));
     } catch {
       // ignore
     }
+    if (!unlocked || !hasMountedRef.current) return;
+    if (isApplyingRemotePrefsRef.current) {
+      isApplyingRemotePrefsRef.current = false;
+      return;
+    }
+    if (osSyncTimerRef.current) clearTimeout(osSyncTimerRef.current);
+    osSyncTimerRef.current = setTimeout(() => {
+      const ts = new Date().toISOString();
+      const nextOs = { ...osData, osUpdatedAt: ts };
+      lastAppliedRemoteOsTsRef.current = ts;
+      lastSyncedOsRef.current = JSON.stringify(nextOs);
+      store.syncRemoteOSBundle({ osData: nextOs, homePrefs, bundleUpdatedAt: ts });
+    }, 600);
   }, [homePrefs]);
 
   const updateHomePrefs = useCallback((patch: Partial<HomePreferences>) => {

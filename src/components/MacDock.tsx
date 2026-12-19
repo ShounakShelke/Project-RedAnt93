@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import {
   Activity,
@@ -60,9 +60,22 @@ export const MacDock: React.FC<MacDockProps> = ({
   onSelect,
 }) => {
   const dockRef = useRef<HTMLDivElement>(null);
+  const [isDesktop, setIsDesktop] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth >= 640
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 640px)');
+    const onChange = () => setIsDesktop(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   const canHover =
-    typeof window !== 'undefined' && window.matchMedia?.('(hover: hover)').matches;
+    isDesktop &&
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(hover: hover)').matches;
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!canHover) return;
@@ -102,17 +115,19 @@ export const MacDock: React.FC<MacDockProps> = ({
   };
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-2.5 z-50 flex justify-center px-2 sm:bottom-3 sm:px-3">
+    <div
+      className="pointer-events-none fixed inset-x-0 bottom-2 z-50 w-full px-2 pb-[env(safe-area-inset-bottom)] sm:bottom-3 sm:flex sm:justify-center sm:px-3"
+    >
       <nav
         ref={dockRef}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
         aria-label="Project RedAnt93 Dock"
-        className="mac-dock no-scrollbar pointer-events-auto flex max-w-[calc(100vw-1rem)] items-center gap-1.5 overflow-x-auto overscroll-x-contain rounded-2xl px-2 py-2 sm:gap-2 sm:overflow-visible sm:px-3"
+        className="mac-dock no-scrollbar pointer-events-auto flex w-full max-w-full min-w-0 items-center justify-start gap-2 overflow-x-auto overflow-y-hidden rounded-2xl px-2.5 py-2 sm:w-auto sm:max-w-fit sm:justify-center sm:overflow-visible sm:px-3"
         style={{
           WebkitOverflowScrolling: 'touch',
-          scrollSnapType: 'x proximity',
-          transform: dockScale !== 1 ? `scale(${dockScale})` : undefined,
+          touchAction: 'pan-x',
+          transform: isDesktop && dockScale !== 1 ? `scale(${dockScale})` : undefined,
           transformOrigin: 'bottom center',
         }}
       >
@@ -121,7 +136,7 @@ export const MacDock: React.FC<MacDockProps> = ({
           const isActive = item.kind === 'modal' && activeModal === item.id;
 
           const commonClass =
-            'group relative grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] transition-colors active:scale-95 hover:border-[var(--border-active)]';
+            'group relative grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[var(--border-outer)] bg-[var(--surface-sub)] transition-colors active:scale-95 hover:border-[var(--border-active)] sm:h-10 sm:w-10';
 
           const tooltip = (
             <span className="pointer-events-none absolute -top-9 left-1/2 hidden -translate-x-1/2 whitespace-nowrap rounded-lg border border-[var(--border-outer)] bg-[var(--surface-elevated)] px-2 py-0.5 font-mono text-[10px] font-medium text-[var(--ink)] opacity-0 shadow-lg transition-opacity group-hover:opacity-100 sm:block">
@@ -140,12 +155,9 @@ export const MacDock: React.FC<MacDockProps> = ({
                 title={`${item.label} — ML Journal Activity Tracker`}
                 aria-label={item.label}
                 className={commonClass}
-                style={{
-                  color: item.color,
-                  scrollSnapAlign: 'center',
-                }}
+                style={{ color: item.color }}
               >
-                <Icon className="h-[19px] w-[19px]" />
+                <Icon className="h-5 w-5 sm:h-[19px] sm:w-[19px]" />
                 <span className="sr-only">{item.label}</span>
                 {tooltip}
               </a>
@@ -164,10 +176,9 @@ export const MacDock: React.FC<MacDockProps> = ({
               style={{
                 color: isActive ? item.color : undefined,
                 boxShadow: isActive ? `0 0 18px -4px ${item.color}` : undefined,
-                scrollSnapAlign: 'center',
               }}
             >
-              <Icon className="h-[19px] w-[19px]" />
+              <Icon className="h-5 w-5 sm:h-[19px] sm:w-[19px]" />
               {tooltip}
               {item.id === 'todos' && pendingTodosCount > 0 && (
                 <span className="absolute -right-1 -top-1 grid h-4 min-w-[16px] place-items-center rounded-full bg-rose-500 px-1 font-mono text-[9px] font-bold text-white shadow">
