@@ -109,36 +109,4 @@ Project-RedAnt93/
 └── vite.config.ts                 # Vite + PWA + GitHub Pages relative base config
 ```
 
----
-
-## Setup & Deployment
-
-### 1. Local Development
-
-```bash
-git clone https://github.com/ShounakShelke/Project-RedAnt93.git
-cd Project-RedAnt93
-cp .env.example .env.local
-npm install
-npm run dev
-```
-
-Or run the interactive script:
-
-```bash
-./deploy.sh
-```
-
-### 2. Supabase Backend Setup
-
-1. Create a project at [supabase.com](https://supabase.com).
-2. Open the **SQL Editor** and run the entire contents of [`supabase-schema.sql`](./supabase-schema.sql).
-3. Copy your **Project URL** and **Anon Key** into `.env.local`:
-   ```env
-   VITE_SUPABASE_URL=https://your-project-id.supabase.co
-   VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
-   ```
-
-## License
-
 Licensed under the [MIT License](./LICENSE).
