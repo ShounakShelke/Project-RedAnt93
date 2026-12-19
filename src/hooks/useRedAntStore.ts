@@ -698,7 +698,14 @@ export function useRedAntStore(onToast: (msg: string, tone?: 'default' | 'alert'
             : [...prev.exams, saved],
         };
       });
-      scheduleSync('exam_' + saved.id, 'exams', 'id', saved as unknown as Record<string, unknown>, true);
+      const dbRow = {
+        id: saved.id,
+        name: saved.name,
+        exam_date: saved.exam_date,
+        sort_order: saved.sort_order,
+        updated_at: saved.updated_at,
+      };
+      scheduleSync('exam_' + saved.id, 'exams', 'id', dbRow as unknown as Record<string, unknown>, true);
       onToast('Exam countdown saved', 'success');
     },
     [commitState, scheduleSync, onToast]

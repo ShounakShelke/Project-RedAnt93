@@ -656,69 +656,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           <button
             type="button"
-            onClick={() => {
-              try {
-                const payload: Record<string, unknown> = {
-                  exportedAt: new Date().toISOString(),
-                  origin: window.location.origin,
-                };
-                for (let i = 0; i < localStorage.length; i++) {
-                  const k = localStorage.key(i);
-                  if (!k || !k.startsWith('redant93_')) continue;
-                  const raw = localStorage.getItem(k);
-                  try {
-                    payload[k] = raw ? JSON.parse(raw) : raw;
-                  } catch {
-                    payload[k] = raw;
-                  }
-                }
-                const blob = new Blob([JSON.stringify(payload, null, 2)], {
-                  type: 'application/json',
-                });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `redant93-backup-${new Date().toISOString().slice(0, 10)}.json`;
-                a.click();
-                setTimeout(() => URL.revokeObjectURL(url), 1000);
-              } catch {
-                alert('Backup failed — check browser storage permissions.');
-              }
-            }}
-            className="chip-btn justify-center py-2 text-[11.5px] border-amber-400/50 bg-amber-500/12 text-amber-300"
-          >
-            <span>⬇ Backup All Data (Temp)</span>
-          </button>
-
-          <label className="chip-btn cursor-pointer justify-center py-2 text-[11.5px] border-sky-400/50 bg-sky-500/12 text-sky-300">
-            <span>⬆ Restore Backup</span>
-            <input
-              type="file"
-              accept="application/json,.json"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                const reader = new FileReader();
-                reader.onload = () => {
-                  try {
-                    const data = JSON.parse(String(reader.result || '{}')) as Record<string, unknown>;
-                    for (const [k, v] of Object.entries(data)) {
-                      if (!k.startsWith('redant93_')) continue;
-                      localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v));
-                    }
-                    window.location.reload();
-                  } catch {
-                    alert('Invalid backup JSON file.');
-                  }
-                };
-                reader.readAsText(file);
-              }}
-            />
-          </label>
-
-          <button
-            type="button"
             onClick={onManualSyncAndToggle1h}
             className={`chip-btn justify-center py-2 text-[11.5px] ${
               autoSync1h ? 'border-emerald-400/50 bg-emerald-500/12 text-emerald-300' : ''
