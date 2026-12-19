@@ -210,6 +210,11 @@ export function App() {
     }
   }, [state.settings.widgetLayout, osData.osUpdatedAt]);
 
+  const syncNowRef = useRef(store.syncNow);
+  const syncBundleRef = useRef(store.syncRemoteOSBundle);
+  syncNowRef.current = store.syncNow;
+  syncBundleRef.current = store.syncRemoteOSBundle;
+
   // Save locally always; push to Supabase ONLY after real user edits (never clobber DB on mount!)
   useEffect(() => {
     saveOSData(osData);
@@ -232,20 +237,20 @@ export function App() {
       const nextOs = { ...osData, osUpdatedAt: ts };
       lastAppliedRemoteOsTsRef.current = ts;
       lastSyncedOsRef.current = JSON.stringify(nextOs);
-      store.syncRemoteOSBundle({ osData: nextOs, homePrefs, bundleUpdatedAt: ts });
+      syncBundleRef.current({ osData: nextOs, homePrefs, bundleUpdatedAt: ts });
     }, 600);
     return () => {
       if (osSyncTimerRef.current) clearTimeout(osSyncTimerRef.current);
     };
-  }, [osData, homePrefs, unlocked, store]);
+  }, [osData, homePrefs, unlocked]);
 
   // Immediately pull from single Supabase DB whenever unlocking or returning to the app on phone/Mac
   useEffect(() => {
     if (!unlocked) return;
-    void store.syncNow();
+    void syncNowRef.current();
     const onFocusOrVisible = () => {
       if (document.visibilityState === 'visible') {
-        void store.syncNow();
+        void syncNowRef.current();
       }
     };
     window.addEventListener('focus', onFocusOrVisible);
@@ -254,7 +259,7 @@ export function App() {
       window.removeEventListener('focus', onFocusOrVisible);
       document.removeEventListener('visibilitychange', onFocusOrVisible);
     };
-  }, [unlocked, store]);
+  }, [unlocked]);
 
   // Apply global Liquid Glass transparency slider to all widgets, dock, notes & modals
   useEffect(() => {
@@ -322,15 +327,15 @@ export function App() {
     return () => clearInterval(t);
   }, [showToast]);
 
-  // Auto-sync every 1 hour when enabled
+  // Auto-sync every 1 hour reliably (uses ref so 1s clock ticks NEVER reset the interval!)
   useEffect(() => {
     if (!unlocked || !autoSync1h) return;
     const id = setInterval(() => {
-      void store.syncNow();
+      void syncNowRef.current();
       showToast('Auto-synced Project RedAnt93 (1h)', 'success');
     }, 60 * 60 * 1000);
     return () => clearInterval(id);
-  }, [unlocked, autoSync1h, store, showToast]);
+  }, [unlocked, autoSync1h, showToast]);
 
   const handleManualSyncAndToggle1h = useCallback(() => {
     void store.syncNow();
