@@ -47,9 +47,9 @@ const STORAGE_KEY = 'redant93_state_v2';
 const DEFAULT_WIDGET_LAYOUT: WidgetConfig[] = [
   { id: 'todos', column: 'left', size: '2x2', order: 0 },
   { id: 'reminders', column: 'left', size: '2x1', order: 1 },
-  { id: 'skills', column: 'right', size: '2x2', order: 0 },
-  { id: 'journal', column: 'right', size: '2x1', order: 1 },
-  { id: 'vocab', column: 'right', size: '2x2', order: 2 },
+  { id: 'journal', column: 'left', size: '2x1', order: 2 },
+  { id: 'vocab', column: 'right', size: '2x2', order: 0 },
+  { id: 'skills', column: 'right', size: '2x2', order: 1 },
 ];
 
 export function createEmptyJournal(dateKey: string): DailyJournalLog {
@@ -260,7 +260,7 @@ export function useRedAntStore(onToast: (msg: string, tone?: 'default' | 'alert'
     document.documentElement.classList.toggle('dark', isDark);
     document.body.setAttribute('data-mode', state.settings.mode);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', isDark ? '#000000' : '#f6f7f9');
+    if (meta) meta.setAttribute('content', isDark ? '#090D16' : '#FDF8EC');
   }, [state.settings.theme, state.settings.mode]);
 
   const syncNow = useCallback(
@@ -663,14 +663,31 @@ export function useRedAntStore(onToast: (msg: string, tone?: 'default' | 'alert'
   const saveExam = useCallback(
     (exam: ExamItem) => {
       const saved: ExamItem = { ...exam, updated_at: new Date().toISOString() };
-      commitState((prev) => ({
-        ...prev,
-        exams: prev.exams.map((e) => (e.id === saved.id ? saved : e)),
-      }));
+      commitState((prev) => {
+        const exists = prev.exams.some((e) => e.id === saved.id);
+        return {
+          ...prev,
+          exams: exists
+            ? prev.exams.map((e) => (e.id === saved.id ? saved : e))
+            : [...prev.exams, saved],
+        };
+      });
       scheduleSync('exam_' + saved.id, 'exams', 'id', saved as unknown as Record<string, unknown>, true);
-      onToast('Exam countdown updated', 'success');
+      onToast('Exam countdown saved', 'success');
     },
     [commitState, scheduleSync, onToast]
+  );
+
+  const deleteExam = useCallback(
+    (id: string) => {
+      commitState((prev) => ({
+        ...prev,
+        exams: prev.exams.filter((e) => e.id !== id),
+      }));
+      scheduleDelete('exams', 'id', id);
+      onToast('Exam countdown removed');
+    },
+    [commitState, scheduleDelete, onToast]
   );
 
   // Todos CRUD
@@ -1357,6 +1374,7 @@ export function useRedAntStore(onToast: (msg: string, tone?: 'default' | 'alert'
     cycleWidgetSize,
     moveWidgetOrder,
     saveExam,
+    deleteExam,
     upsertTodo,
     toggleTodo,
     deleteTodo,

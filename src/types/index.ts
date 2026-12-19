@@ -1,7 +1,21 @@
 export type Theme = 'dark' | 'light';
 export type LangMode = 'en-de' | 'en' | 'de';
 export type ClockFace = 'digital' | 'analog' | 'pomodoro';
-export type ModalType = 'quiz' | 'lab' | 'mocks' | 'log' | 'settings' | null;
+export type ModalType =
+  | 'quiz'
+  | 'lab'
+  | 'mocks'
+  | 'log'
+  | 'settings'
+  | 'dsa'
+  | 'mldl'
+  | 'research'
+  | 'semester'
+  | 'notes'
+  | 'resources'
+  | 'google'
+  | 'widgets'
+  | null;
 export type WidgetSize = '1x1' | '2x1' | '2x2';
 
 export interface ExamItem {
@@ -9,6 +23,8 @@ export interface ExamItem {
   name: string;
   exam_date: string;
   sort_order: number;
+  category?: string;
+  color?: string;
   updated_at?: string;
 }
 
@@ -18,6 +34,9 @@ export interface TodoItem {
   link: string;
   lang: LangMode;
   done: boolean;
+  priority?: 'low' | 'med' | 'high';
+  due_date?: string;
+  google_task_id?: string;
   created_at: string;
   updated_at?: string;
 }
@@ -27,6 +46,7 @@ export interface ReminderItem {
   remind_time: string;
   label: string;
   triggered_date: string;
+  google_event_id?: string;
   created_at: string;
   updated_at?: string;
 }
@@ -61,7 +81,25 @@ export interface FlashcardItem {
   updated_at?: string;
 }
 
-export type MoodType = 'Focused' | 'Locked In' | 'Tired';
+export type MoodType = 'Focused' | 'Locked In' | 'Creative' | 'Tired';
+
+export interface DailySkillItem {
+  id: string;
+  name: string;
+  current: number;
+  target: number;
+  unit: string;
+  step: number;
+  color: string;
+  dateKey: string;
+}
+
+export interface CustomLanguage {
+  code: string;
+  name: string;
+  color: string;
+  level?: string;
+}
 
 export interface DailyJournalLog {
   log_date: string;
@@ -112,6 +150,7 @@ export interface WidgetConfig {
   column: 'left' | 'right';
   size: WidgetSize;
   order: number;
+  hidden?: boolean;
 }
 
 export interface AppSettings {
@@ -122,6 +161,9 @@ export interface AppSettings {
   lastStreakDate: string;
   widgetLayout: WidgetConfig[];
   idleLockMinutes: number; // 0 = disabled
+  vantaEnabled?: boolean;
+  soundEnabled?: boolean;
+  googleClientId?: string;
   updated_at?: string;
 }
 
@@ -151,4 +193,55 @@ export interface RedAntState {
   journals: Record<string, DailyJournalLog>;
   drafts: WritingDraft[];
   mockSessions: MockSession[];
+}
+
+export interface DSAProblem {
+  id: string;
+  title: string;
+  topic: 'Arrays' | 'Trees' | 'Graphs' | 'DP' | 'Strings' | 'Sliding Window' | 'Heap' | 'Backtracking';
+  difficulty: 'Easy' | 'Medium' | 'Hard';
+  status: 'Todo' | 'Solved' | 'Revisit';
+  complexity: string;
+  notes: string;
+  code: string;
+  url?: string;
+}
+
+export interface MLTrackItem {
+  id: string;
+  title: string;
+  area: 'ML' | 'DL' | 'LLM' | 'RL' | 'Data';
+  env: 'Local Mac' | 'Colab' | 'Kaggle' | 'RunPod';
+  source: string;
+  status: 'To Learn' | 'Implementing' | 'Mastered';
+  tags: string[];
+  url?: string;
+}
+
+export interface ResearchItem {
+  id: string;
+  title: string;
+  kind: 'Paper' | 'Internship';
+  stage: 'Literature' | 'Experiments' | 'Drafting' | 'Review' | 'Submitted';
+  venueOrOrg: string;
+  deadline: string;
+  notes: string;
+}
+
+export interface SemesterCourse {
+  id: string;
+  code: string;
+  name: string;
+  credits: number;
+  progress: number;
+  targetGrade: string;
+  nextDeadline: string;
+}
+
+export interface MindNote {
+  id: string;
+  title: string;
+  category: string;
+  content: string;
+  updatedAt: string;
 }

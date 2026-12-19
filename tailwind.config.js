@@ -5,10 +5,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display: ['Astryx', "'Bricolage Grotesque'", 'sans-serif'],
-        body: ["'Inter'", "'Google Sans'", '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+        display: ["'Plus Jakarta Sans'", '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+        body: ["'Inter'", '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
         mono: ["'JetBrains Mono'", 'monospace'],
-        space: ["'Space Grotesk'", 'sans-serif'],
       },
     },
   },
